@@ -17,7 +17,7 @@ from desk.rag.embeddings import Embedder
 from desk.rag.index_store import Index
 from desk.rag.models import DOMAIN_SOURCES
 from desk.rag.retrieval import retrieve
-from mcp_server.validation import CATEGORIES
+from mcp_server.validation import CATEGORIES, InvalidInput, validate_create
 
 SENSITIVE_TOOLS = frozenset({"create_ticket"})
 
@@ -88,7 +88,7 @@ _ROLE_TICKET_TOOLS["single"] = _ROLE_TICKET_TOOLS["IT"]
 
 
 def _check_arguments(arguments: dict, schema: dict) -> tuple[dict, str | None]:
-    """Los argumentos declarados en el esquema (el resto se descarta) y, si faltan, el problema."""
+    """Los argumentos declarados en el esquema (el resto se descarta) y, si hay uno mal, el problema."""
     clean, bad = {}, []
     for name in schema["properties"]:
         value = arguments.get(name)
@@ -98,6 +98,9 @@ def _check_arguments(arguments: dict, schema: dict) -> tuple[dict, str | None]:
             bad.append(name)
     if bad:
         return clean, f"Faltan argumentos o no son texto: {', '.join(bad)}. Volvé a llamar la herramienta."
+    for name, spec in schema["properties"].items():
+        if "enum" in spec and clean[name] not in spec["enum"]:
+            return clean, f"El argumento {name} tiene que ser uno de: {', '.join(spec['enum'])}."
     return clean, None
 
 
@@ -117,16 +120,37 @@ class Toolbox:
     def model_tools(self) -> list[dict]:
         return copy.deepcopy(list(self._definitions.values()))
 
+    def precheck(self, call: ToolCall) -> ToolResult | None:
+        """El rechazo que daría `execute`, o None si la llamada puede seguir. No tiene efectos.
+
+        Sirve para no pedirle al empleado que confirme algo que después se va a rechazar.
+        """
+        return self._check_permission(call) or self._check_call(call)[1]
+
+    def _check_permission(self, call: ToolCall) -> ToolResult | None:
+        if call.name in self._definitions:
+            return None
+        return ToolResult(
+            f"La herramienta {call.name!r} no está disponible. "
+            f"Podés usar: {', '.join(self._definitions)}.",
+            "correctable",
+        )
+
+    def _check_call(self, call: ToolCall) -> tuple[dict, ToolResult | None]:
+        """Los argumentos limpios de una herramienta permitida y, si no sirven, el rechazo."""
+        arguments, problem = _check_arguments(call.arguments, self._definitions[call.name]["input_schema"])
+        if not problem and call.name == "create_ticket":
+            try:
+                validate_create(self._user_email, arguments["category"], arguments["description"])
+            except InvalidInput as e:
+                problem = str(e)
+        return arguments, ToolResult(problem, "correctable") if problem else None
+
     async def execute(
         self, call: ToolCall, *, idempotency_key: str | None = None, approved: bool = False,
     ) -> ToolResult:
-        definition = self._definitions.get(call.name)
-        if definition is None:
-            return ToolResult(
-                f"La herramienta {call.name!r} no está disponible. "
-                f"Podés usar: {', '.join(self._definitions)}.",
-                "correctable",
-            )
+        if rejection := self._check_permission(call):
+            return rejection
         # Errores de quien programa el loop, no del modelo: por eso son excepciones.
         if call.name in SENSITIVE_TOOLS:
             if not approved:
@@ -134,9 +158,9 @@ class Toolbox:
             if not idempotency_key:
                 raise ValueError(f"{call.name} necesita idempotency_key")
 
-        arguments, problem = _check_arguments(call.arguments, definition["input_schema"])
-        if problem:
-            return ToolResult(problem, "correctable")
+        arguments, rejection = self._check_call(call)
+        if rejection:
+            return rejection
         if call.name == "search_docs":
             return ToolResult(await asyncio.to_thread(self._search, arguments["query"]), "ok")
 

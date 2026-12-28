@@ -315,3 +315,39 @@ async def test_server_que_no_arranca(tmp_path, monkeypatch):
 async def test_cliente_cerrado(tmp_path):
     with pytest.raises(ToolBackendError):
         await TicketClient(tmp_path / "t.db").call("get_ticket_status", {})
+
+
+# Chequeo previo: lo usa el loop antes de pedirle confirmación al empleado.
+
+
+async def test_categoria_fuera_del_enum_no_llega_al_server(make_toolbox, tickets):
+    result = await make_toolbox("IT").execute(
+        _create(category="Legal"), approved=True, idempotency_key="k-1"
+    )
+    assert result.status == "correctable"
+    assert "IT, HR, Finance" in result.content
+    assert tickets.calls == []
+
+
+@pytest.mark.parametrize("call", [
+    _create(),
+    _call("search_docs", query="vpn"),
+    _call("get_ticket_status", ticket_id="TICK-A1B2C3"),
+], ids=["crear", "buscar", "consultar"])
+def test_precheck_deja_pasar_una_llamada_valida(call, make_toolbox, tickets):
+    assert make_toolbox("IT").precheck(call) is None
+    assert tickets.calls == []
+
+
+@pytest.mark.parametrize("role,call,hint", [
+    ("IT", _create(description=""), "descripción"),
+    ("IT", _create(description="corta"), "descripción"),
+    ("IT", _create(category="Legal"), "IT, HR, Finance"),
+    ("IT", _call("create_ticket", category="IT"), "description"),
+    ("HR", _create(), "no está disponible"),
+], ids=["vacia", "corta", "categoria", "falta", "hr"])
+def test_precheck_rechaza_sin_llamar_al_server(role, call, hint, make_toolbox, tickets):
+    result = make_toolbox(role).precheck(call)
+    assert result.status == "correctable"
+    assert hint in result.content
+    assert tickets.calls == []
