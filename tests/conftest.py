@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 
 from desk.config import Settings, load_settings
+from desk.deps import Deps
 from desk.rag.corpus import load_corpus
 from desk.rag.index_store import open_index, write_index
+from fakes import FakeLLM, FakeTickets
 from ingest.chunking import chunk_corpus
 
 
@@ -69,3 +71,16 @@ def index(index_dir, embedder):
 @pytest.fixture
 def settings():
     return load_settings(env_file=None)
+
+
+@pytest.fixture
+def deps_with(settings, index, embedder):
+    """Arma las dependencias con un LLM guionado; los keyword args pisan campos de Settings."""
+
+    def make(responses, *, tickets=None, search_embedder=None, **overrides):
+        return Deps(
+            settings=dataclasses.replace(settings, **overrides), llm=FakeLLM(responses), index=index,
+            embedder=search_embedder or embedder, tickets=tickets or FakeTickets(),
+        )
+
+    return make

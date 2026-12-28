@@ -1,0 +1,370 @@
+"""Loop de agente a mano: cada salida del loop, sin red ni claves."""
+
+import asyncio
+import contextlib
+import dataclasses
+import io
+import json
+import time
+
+import pytest
+
+from agents import handwritten_agent
+from agents.handwritten_agent import main, run_handwritten
+from desk import deps as deps_module
+from desk.config import ConfigError
+from desk.inputs import validate_input
+from desk.llm import TransientLLMError
+from desk.mcp_client import ToolBackendError
+from desk.rag.index_store import IndexNotFoundError
+from desk.result import STOP_MESSAGES
+from fakes import DESC, SCENARIOS, TICKET, USER, FakeTickets, create, text, tool, turn
+from mcp_server.validation import InvalidInput
+
+REJECTED = "El empleado rechazó la creación del ticket"
+
+
+async def never(_ticket):
+    raise AssertionError("no se tenía que pedir confirmación")
+
+
+def answering(value: bool, seen: list | None = None):
+    async def confirm(ticket):
+        if seen is not None:
+            seen.append(ticket)
+        return value
+
+    return confirm
+
+
+async def run(deps, confirm=never):
+    return await run_handwritten("¿Vacaciones?", USER, deps, confirm)
+
+
+def tool_results(deps, request: int = -1) -> list[dict]:
+    """Los tool_result del último mensaje que recibió el modelo en ese pedido."""
+    return deps.llm.calls[request]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+async def test_escenarios(name, deps_with):
+    scenario = SCENARIOS[name]
+    confirm = never if scenario.approve is None else answering(scenario.approve)
+    deps = deps_with(scenario.script())
+    r = await run(deps, confirm)
+    assert (r.stop_reason, r.steps, tuple(r.tools_used)) == (
+        scenario.stop_reason, scenario.steps, scenario.tools_used,
+    )
+    if r.stop_reason == "respuesta":
+        assert r.answer == scenario.script()[-1].text
+    else:
+        assert r.answer == STOP_MESSAGES[r.stop_reason]
+    created = [name for name, _ in deps.tickets.calls if name == "create_ticket"]
+    assert len(created) == (1 if scenario.approve else 0)
+
+
+def test_hay_mensaje_para_cada_corte():
+    cuts = {"max_pasos", "max_costo", "max_tiempo", "llamada_repetida", "error", "fuera_de_alcance"}
+    assert set(STOP_MESSAGES) == cuts
+    assert all("#it-help" in message for message in STOP_MESSAGES.values())
+
+
+async def test_resultado_y_pedido_al_modelo(deps_with):
+    deps = deps_with([tool("search_docs", query="vacaciones"), text(" 14 días ", cost_usd=0.001)])
+    r = await run(deps)
+    assert list(r.to_dict()) == [
+        "query", "route", "answer", "tools_used", "steps", "stop_reason", "cost_usd", "trace_id",
+        "thread_id",
+    ]
+    assert (r.query, r.route, r.answer, r.cost_usd, r.trace_id) == (
+        "¿Vacaciones?", None, "14 días", 0.001, None,
+    )
+    assert len(r.thread_id) == 32
+    first = deps.llm.calls[0]
+    assert first["model"] == deps.settings.specialist_model
+    assert first["messages"] == [{"role": "user", "content": "¿Vacaciones?"}]
+    assert {t["name"] for t in first["tools"]} == {"search_docs", "create_ticket", "get_ticket_status"}
+    assert "search_docs" in first["system"]
+
+
+async def test_un_solo_mensaje_con_todos_los_resultados(deps_with):
+    step = turn(tool("search_docs", query="vpn"), tool("search_docs"))
+    deps = deps_with([step, text("ok")])
+    await run(deps)
+    messages = deps.llm.calls[1]["messages"]
+    assert messages[1] == {"role": "assistant", "content": step.content}
+    results = tool_results(deps)
+    assert [b["tool_use_id"] for b in results] == [c.id for c in step.tool_calls]
+    assert [b["is_error"] for b in results] == [False, True]
+    assert all(b["type"] == "tool_result" for b in results)
+
+
+@pytest.mark.parametrize("reason,overrides", [
+    ("max_pasos", {"max_steps": 1}),
+    ("max_costo", {"max_cost_usd": 0.001}),
+])
+async def test_cortes_de_presupuesto(reason, overrides, deps_with):
+    first = dataclasses.replace(tool("search_docs", query="x"), cost_usd=0.002)
+    deps = deps_with([first, text("no llega")], **overrides)
+    r = await run(deps)
+    assert (r.stop_reason, r.answer, r.steps) == (reason, STOP_MESSAGES[reason], 1)
+    assert len(deps.llm.calls) == 1
+
+
+class SlowEmbedder:
+    def __init__(self, embedder, delay_s):
+        self._embedder, self._delay_s = embedder, delay_s
+
+    def embed_query(self, query):
+        time.sleep(self._delay_s)
+        return self._embedder.embed_query(query)
+
+
+async def test_el_tiempo_de_las_herramientas_cuenta(deps_with, embedder):
+    deps = deps_with(
+        [tool("search_docs", query="x"), text("no llega")],
+        search_embedder=SlowEmbedder(embedder, 0.06), max_seconds=0.05,
+    )
+    r = await run(deps)
+    assert (r.stop_reason, r.answer) == ("max_tiempo", STOP_MESSAGES["max_tiempo"])
+    assert len(deps.llm.calls) == 1
+
+
+async def test_la_espera_de_la_confirmacion_no_cuenta(deps_with):
+    async def slow_yes(_ticket):
+        await asyncio.sleep(0.3)
+        return True
+
+    deps = deps_with([create(), text("Creado")], max_seconds=0.2)
+    assert (await run(deps, slow_yes)).stop_reason == "respuesta"
+
+
+async def test_transitorio_sin_reintentos_es_error(deps_with, caplog):
+    deps = deps_with([TransientLLMError("anthropic 529")], api_max_retries=0)
+    r = await run(deps)
+    assert (r.stop_reason, r.answer) == ("error", STOP_MESSAGES["error"])
+    assert "anthropic 529" in caplog.text
+
+
+async def test_falla_de_la_busqueda_es_error_sin_detalles(deps_with, caplog):
+    class Broken:
+        def embed_query(self, query):
+            raise RuntimeError("detalle interno")
+
+    deps = deps_with([tool("search_docs", query="x")], search_embedder=Broken())
+    r = await run(deps)
+    assert (r.stop_reason, r.answer) == ("error", STOP_MESSAGES["error"])
+    assert "detalle interno" in caplog.text
+
+
+async def test_herramienta_fatal_corta(deps_with):
+    tickets = FakeTickets()
+    tickets.reply = ToolBackendError("server caído")
+    deps = deps_with([tool("get_ticket_status", ticket_id="TICK-A1B2C3")], tickets=tickets)
+    r = await run(deps)
+    assert (r.stop_reason, r.steps, r.tools_used) == ("error", 1, ["get_ticket_status"])
+
+
+async def test_not_found_vuelve_al_modelo_sin_marcarse_como_error(deps_with):
+    tickets = FakeTickets()
+    tickets.reply = {"ok": False, "error": {"code": "NOT_FOUND", "message": "No existe."}}
+    deps = deps_with(
+        [tool("get_ticket_status", ticket_id="TICK-A1B2C3"), text("No lo encontré")], tickets=tickets
+    )
+    assert (await run(deps)).stop_reason == "respuesta"
+    assert tool_results(deps)[0] | {"tool_use_id": ""} == {
+        "type": "tool_result", "tool_use_id": "", "content": "No existe.", "is_error": False,
+    }
+
+
+async def test_rechazo_no_crea_y_el_modelo_se_entera(deps_with):
+    seen = []
+    deps = deps_with([create(), text("Entendido")])
+    r = await run(deps, answering(False, seen))
+    assert seen == [{"category": "IT", "description": DESC}]
+    assert deps.tickets.calls == []
+    assert r.tools_used == []
+    assert tool_results(deps)[0]["content"] == REJECTED
+
+
+async def test_aprobado_crea_con_clave_de_la_consulta(deps_with):
+    step = create()
+    deps = deps_with([step, text("Creado")])
+    r = await run(deps, answering(True))
+    assert deps.tickets.calls == [("create_ticket", {
+        "category": "IT", "description": DESC, "employee_email": USER,
+        "idempotency_key": f"{r.thread_id}:{step.tool_calls[0].id}",
+    })]
+    assert TICKET["ticket_id"] in tool_results(deps)[0]["content"]
+
+
+async def test_un_ticket_por_vez(deps_with):
+    seen = []
+    step = turn(create(), create(category="HR"))
+    deps = deps_with([step, text("Creado uno")])
+    await run(deps, answering(True, seen))
+    assert [t["category"] for t in seen] == ["IT"]
+    assert len(deps.tickets.calls) == 1
+    second = tool_results(deps)[1]
+    assert (second["content"], second["is_error"]) == ("Un ticket por vez", True)
+
+
+async def test_un_pedido_invalido_no_gasta_el_cupo_del_turno(deps_with):
+    seen = []
+    deps = deps_with([turn(create(description=""), create()), text("Creado")])
+    await run(deps, answering(True, seen))
+    assert len(seen) == 1 and len(deps.tickets.calls) == 1
+    assert tool_results(deps)[0]["is_error"]
+
+
+async def test_repetida_no_ejecuta_nada_del_turno(deps_with):
+    deps = deps_with([tool("search_docs", query="x"), turn(create(), tool("search_docs", query="x"))])
+    r = await run(deps)  # `never`: tampoco se pide confirmación
+    assert r.stop_reason == "llamada_repetida"
+    assert deps.tickets.calls == []
+
+
+# Validación de la entrada y dependencias.
+
+
+@pytest.mark.parametrize("query,user", [
+    ("", USER), ("   ", USER), ("x" * 2001, USER), ("hola", "ana"), ("hola", ""),
+])
+def test_entrada_invalida(query, user):
+    with pytest.raises(InvalidInput):
+        validate_input(query, user, 2000)
+
+
+def test_entrada_valida_en_el_limite():
+    assert validate_input("x" * 2000, USER, 2000) == "x" * 2000
+    assert validate_input("hola \udcff", USER, 2000) == "hola ?"
+
+
+class FakeTicketClient(FakeTickets):
+    opened: list = []
+
+    def __init__(self, db_path):
+        super().__init__()
+        self.opened.append(db_path)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info):
+        pass
+
+
+@pytest.fixture
+def offline(monkeypatch, embedder):
+    """open_deps sin modelo de embeddings ni proceso MCP."""
+    monkeypatch.setattr(deps_module, "get_embedder", lambda settings: embedder)
+    monkeypatch.setattr(deps_module, "TicketClient", FakeTicketClient)
+    FakeTicketClient.opened = []
+
+
+async def test_open_deps(offline, settings, index_dir, embedder, tmp_path):
+    ready = dataclasses.replace(settings, anthropic_api_key="falsa", index_dir=index_dir,
+                  local_embedding_model=embedder.model)
+    async with deps_module.open_deps(ready, tickets_db=tmp_path / "t.db") as deps:
+        assert deps.settings == ready and deps.embedder is embedder and deps.tracer is None
+    assert FakeTicketClient.opened == [tmp_path / "t.db"]
+
+
+async def test_open_deps_sin_clave(offline, settings, index_dir):
+    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
+        async with deps_module.open_deps(dataclasses.replace(settings, index_dir=index_dir)):
+            pass
+
+
+async def test_open_deps_sin_indice(offline, settings, tmp_path):
+    with pytest.raises(IndexNotFoundError, match="ingest.ingest"):
+        async with deps_module.open_deps(dataclasses.replace(settings, anthropic_api_key="falsa", index_dir=tmp_path)):
+            pass
+
+
+# Comando.
+
+
+@pytest.fixture
+def cli(monkeypatch, settings, deps_with):
+    """Corre `main` con las dependencias falsas; devuelve el código y las dependencias usadas."""
+
+    def run_cli(argv, responses=(), *, open_error=None):
+        deps = deps_with(list(responses))
+
+        @contextlib.asynccontextmanager
+        async def fake_open_deps(_settings):
+            if open_error:
+                raise open_error
+            yield deps
+
+        monkeypatch.setattr(handwritten_agent, "load_settings", lambda: settings)
+        monkeypatch.setattr(handwritten_agent, "open_deps", fake_open_deps)
+        return main(argv), deps
+
+    return run_cli
+
+
+def test_cli_imprime_el_json(cli, capsys):
+    code, _ = cli(["¿Vacaciones?", "--user", USER], [text("14 días")])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert json.loads(out)["answer"] == "14 días"
+    assert "días" in out  # sin escapar
+
+
+def test_cli_error_sale_con_1(cli, capsys):
+    code, _ = cli(["q", "--user", USER], [text("")])
+    assert code == 1
+    assert json.loads(capsys.readouterr().out)["stop_reason"] == "error"
+
+
+def test_cli_corte_por_limite_sale_con_0(cli, capsys):
+    code, _ = cli(["q", "--user", USER], [tool("search_docs", query="x")] * 2)
+    assert code == 0
+
+
+def test_cli_sin_terminal_rechaza(cli, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO("s\n"))
+    code, deps = cli(["creá un ticket", "--user", USER], [create(), text("No se creó")])
+    captured = capsys.readouterr()
+    assert code == 0 and deps.tickets.calls == []
+    assert DESC in captured.err
+    assert json.loads(captured.out)["answer"] == "No se creó"
+
+
+@pytest.mark.parametrize("typed,created", [("s\n", 1), ("S\n", 1), ("n\n", 0), ("\n", 0), ("", 0)])
+def test_cli_con_terminal_pregunta(typed, created, cli, capsys, monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr("sys.stdin", Terminal(typed))
+    _, deps = cli(["creá un ticket", "--user", USER], [create(), text("Listo")])
+    assert len(deps.tickets.calls) == created
+    captured = capsys.readouterr()
+    assert "[s/N]" in captured.err
+    json.loads(captured.out)  # la pregunta no ensucia stdout
+
+
+@pytest.mark.parametrize("argv", [["  ", "--user", USER], ["q" * 2001, "--user", USER], ["q", "--user", "ana"]])
+def test_cli_entrada_invalida_no_llama_al_llm(argv, cli, capsys):
+    code, deps = cli(argv, [text("no llega")])
+    assert code == 2 and deps.llm.calls == []
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("error", [
+    ConfigError("falta ANTHROPIC_API_KEY"), IndexNotFoundError("corré python -m ingest.ingest"),
+])
+def test_cli_configuracion_sale_con_2(error, cli, capsys):
+    code, _ = cli(["q", "--user", USER], open_error=error)
+    captured = capsys.readouterr()
+    assert code == 2 and captured.out == ""
+    assert str(error) in captured.err and "Traceback" not in captured.err
+
+
+def test_cli_sin_server_de_tickets_sale_con_1(cli, capsys):
+    code, _ = cli(["q", "--user", USER], open_error=ToolBackendError("no se pudo iniciar"))
+    assert code == 1
+    assert "no se pudo iniciar" in capsys.readouterr().err

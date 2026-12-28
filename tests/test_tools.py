@@ -11,29 +11,7 @@ from desk import mcp_client, tools
 from desk.llm import ToolCall
 from desk.mcp_client import TicketClient, ToolBackendError
 from desk.tools import SENSITIVE_TOOLS, call_key, toolbox_for
-
-USER = "ana@nubbix.com"
-DESC = "No puedo configurar el mail"
-TICKET = {
-    "ticket_id": "TICK-A1B2C3",
-    "employee_email": USER,
-    "category": "IT",
-    "description": DESC,
-    "status": "OPEN",
-    "created_at": "2026-12-28T10:00:00+00:00",
-}
-
-
-class FakeTickets:
-    def __init__(self):
-        self.calls: list[tuple[str, dict]] = []
-        self.reply: dict | Exception = {"ok": True, "ticket": TICKET}
-
-    async def call(self, tool: str, arguments: dict) -> dict:
-        self.calls.append((tool, arguments))
-        if isinstance(self.reply, Exception):
-            raise self.reply
-        return self.reply
+from fakes import DESC, TICKET, USER, FakeTickets
 
 
 @pytest.fixture
