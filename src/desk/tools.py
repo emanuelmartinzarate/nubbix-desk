@@ -21,7 +21,8 @@ from mcp_server.validation import CATEGORIES, InvalidInput, validate_create
 
 SENSITIVE_TOOLS = frozenset({"create_ticket"})
 
-_TICKET_FIELDS = ("ticket_id", "category", "description", "status")
+_TICKET_FIELDS = ("ticket_id", "category", "description", "status", "last_update", "last_update_at")
+_NO_UPDATE = "Todavía sin novedades"
 # Los errores del server que no están acá cortan la consulta.
 _ERROR_STATUS = {"INVALID_INPUT": "correctable", "NOT_FOUND": "not_found"}
 # El stemmer de BM25 guarda estado y los especialistas en paralelo buscan desde hilos distintos.
@@ -80,7 +81,8 @@ _CREATE_TICKET = _tool(
 )
 _GET_TICKET_STATUS = _tool(
     "get_ticket_status",
-    "Consulta el estado de un ticket del empleado. Usala cuando pregunta por un ticket y da su ID.",
+    "Consulta un ticket del empleado. Usala cuando pregunta por un ticket y da su ID. Al responder, contá "
+    "el tema, el estado en palabras simples y la última novedad o qué falta para avanzar.",
     ticket_id={"description": "ID del ticket, por ejemplo TICK-A1B2C3."},
 )
 
@@ -198,6 +200,7 @@ class Toolbox:
             error = body["error"]
             return ToolResult(error["message"], _ERROR_STATUS.get(error["code"], "fatal"))
         ticket = {field: body["ticket"].get(field) for field in _TICKET_FIELDS}
+        ticket["last_update"] = ticket["last_update"] or _NO_UPDATE
         created = ticket["ticket_id"] if name == "create_ticket" else None
         return ToolResult(json.dumps(ticket, ensure_ascii=False), "ok", created)
 

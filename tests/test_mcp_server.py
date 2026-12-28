@@ -5,8 +5,9 @@ tarea y un solo proceso sirve a todo el módulo.
 """
 
 import json
+import sqlite3
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 
 import pytest
 from anyio.from_thread import start_blocking_portal
@@ -76,6 +77,19 @@ def test_crear_y_consultar(call):
         )
     )
     assert got == created
+
+
+def test_consultar_trae_la_ultima_novedad(tmp_path):
+    path = tmp_path / "tickets.db"
+    with _server(path) as call:
+        created = _body(_create(call))["ticket"]
+        assert (created["last_update"], created["last_update_at"]) == (None, None)
+        # Ninguna tool la escribe: la carga el equipo que atiende el ticket.
+        update = {"last_update": "Falta una captura.", "last_update_at": "2026-12-28T10:00:00+00:00"}
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("UPDATE tickets SET last_update = :last_update, last_update_at = :last_update_at", update)
+        got = _body(call("get_ticket_status", employee_email="ana@nubbix.com", ticket_id=created["ticket_id"]))
+    assert got["ticket"] == {**created, **update}
 
 
 def test_descripcion_con_forma_de_json_llega_como_texto(call):

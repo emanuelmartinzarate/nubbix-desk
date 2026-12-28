@@ -10,7 +10,13 @@ from pathlib import Path
 
 from mcp_server.validation import InvalidInput, normalize_email
 
-_SCHEMA = """
+# La última novedad la carga el equipo que atiende el ticket, fuera de este sistema: acá solo se lee.
+# Van las dos columnas o ninguna. En este orden, porque la restricción de la segunda nombra a la primera.
+_UPDATE_COLUMNS = {
+    "last_update": "TEXT",
+    "last_update_at": "TEXT CHECK ((last_update IS NULL) = (last_update_at IS NULL))",
+}
+_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_id TEXT PRIMARY KEY,
     employee_email TEXT NOT NULL,
@@ -18,11 +24,14 @@ CREATE TABLE IF NOT EXISTS tickets (
     description TEXT NOT NULL,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    idempotency_key TEXT UNIQUE
+    idempotency_key TEXT UNIQUE,
+    {", ".join(f"{name} {spec}" for name, spec in _UPDATE_COLUMNS.items())}
 )
 """
 # La clave de idempotencia es interna: no sale en las respuestas.
-_COLUMNS = ("ticket_id", "employee_email", "category", "description", "status", "created_at")
+_COLUMNS = (
+    "ticket_id", "employee_email", "category", "description", "status", "created_at", *_UPDATE_COLUMNS,
+)
 _SELECT = f"SELECT {', '.join(_COLUMNS)} FROM tickets"
 _ID_ALPHABET = string.ascii_uppercase + string.digits
 _ID_ATTEMPTS = 5
@@ -30,6 +39,22 @@ _ID_ATTEMPTS = 5
 
 def _new_ticket_id() -> str:
     return "TICK-" + "".join(secrets.choice(_ID_ALPHABET) for _ in range(6))
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    """Actualiza una base creada antes de que existieran las novedades."""
+
+    def missing() -> list[str]:
+        present = {row[1] for row in conn.execute("PRAGMA table_info(tickets)")}
+        return [name for name in _UPDATE_COLUMNS if name not in present]
+
+    if not missing():
+        return
+    with conn:
+        # Con el bloqueo tomado se mira de nuevo: otro proceso pudo haberlas agregado.
+        conn.execute("BEGIN IMMEDIATE")
+        for name in missing():
+            conn.execute(f"ALTER TABLE tickets ADD COLUMN {name} {_UPDATE_COLUMNS[name]}")
 
 
 class TicketStore:
@@ -41,6 +66,7 @@ class TicketStore:
         # No se crean directorios: una ruta mal configurada tiene que fallar.
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute(_SCHEMA)
+            _add_missing_columns(conn)
             with conn:
                 yield conn
 
@@ -56,11 +82,13 @@ class TicketStore:
                     description.strip(),
                     "OPEN",
                     datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    None,  # last_update
+                    None,  # last_update_at
                 )
                 try:
                     conn.execute(
                         f"INSERT INTO tickets ({', '.join(_COLUMNS)}, idempotency_key) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (*row, idempotency_key),
                     )
                     return dict(zip(_COLUMNS, row))

@@ -69,7 +69,10 @@ def create_ticket(employee_email: str, category: str, description: str, idempote
 
 @server.tool()
 def get_ticket_status(employee_email: str, ticket_id: str) -> dict:
-    """Consulta un ticket del empleado: estado, categoría, descripción y fecha de creación.
+    """Consulta un ticket del empleado: estado, categoría, descripción, fecha de creación y última novedad.
+
+    La última novedad (last_update y last_update_at) cuenta en qué se avanzó o qué falta. La carga el
+    equipo que lo atiende, fuera de este sistema: ninguna tool la escribe y es nula si todavía no hay.
 
     Solo encuentra tickets de ese empleado; los de otra persona dan NOT_FOUND.
 

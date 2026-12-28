@@ -157,7 +157,25 @@ async def test_crear_informa_el_ticket_que_devolvio_el_server(make_toolbox, tick
     assert json.loads(result.content) == {
         "ticket_id": "TICK-A1B2C3", "category": "IT",
         "description": "La que ya estaba guardada", "status": "OPEN",
+        "last_update": "Todavía sin novedades", "last_update_at": None,
     }
+
+
+async def test_consultar_informa_la_ultima_novedad(make_toolbox, tickets):
+    update = {"last_update": "Falta una captura.", "last_update_at": "2026-12-28T10:00:00+00:00"}
+    box = make_toolbox("IT")
+    call = _call("get_ticket_status", ticket_id="TICK-A1B2C3")
+    without = json.loads((await box.execute(call)).content)
+    assert (without["last_update"], without["last_update_at"]) == ("Todavía sin novedades", None)
+    tickets.reply = {"ok": True, "ticket": {**TICKET, **update}}
+    content = json.loads((await box.execute(call)).content)
+    assert update.items() <= content.items()
+
+
+def test_consultar_pide_contar_tema_estado_y_novedad(make_toolbox):
+    status = next(t for t in make_toolbox("IT").model_tools() if t["name"] == "get_ticket_status")
+    for part in ("tema", "estado", "última novedad", "qué falta"):
+        assert part in status["description"]
 
 
 @pytest.mark.parametrize("name,arguments,missing", [

@@ -11,6 +11,7 @@ from mcp_server.store import TicketStore
 from mcp_server.validation import InvalidInput, validate_create, validate_ticket_id
 
 DESC = "No puedo configurar el mail"
+WHEN = "2026-12-28T10:00:00+00:00"
 
 
 @pytest.fixture
@@ -73,6 +74,66 @@ def test_colision_de_id_genera_otro(store, monkeypatch):
     monkeypatch.setattr(store_module, "_new_ticket_id", lambda: next(ids))
     assert store.create("ana@nubbix.com", "IT", DESC, "k1")["ticket_id"] == "TICK-AAAAAA"
     assert store.create("ana@nubbix.com", "IT", DESC, "k2")["ticket_id"] == "TICK-BBBBBB"
+
+
+def _sql(store, statement, *params):
+    conn = sqlite3.connect(store.db_path)
+    try:
+        with conn:
+            conn.execute(statement, params)
+    finally:
+        conn.close()
+
+
+def test_ticket_nuevo_no_tiene_novedades(store):
+    t = store.create("ana@nubbix.com", "IT", DESC, "k1")
+    assert (t["last_update"], t["last_update_at"]) == (None, None)
+    assert store.get("ana@nubbix.com", t["ticket_id"]) == t
+
+
+def test_devuelve_la_ultima_novedad(store):
+    t = store.create("ana@nubbix.com", "IT", DESC, "k1")
+    _sql(store, "UPDATE tickets SET last_update = ?, last_update_at = ?", "Falta una captura.", WHEN)
+    updated = {**t, "last_update": "Falta una captura.", "last_update_at": WHEN}
+    assert store.get("ana@nubbix.com", t["ticket_id"]) == updated
+    assert store.create("ana@nubbix.com", "IT", DESC, "k1") == updated
+
+
+def _old_database(store):
+    """Una base creada antes de que existieran las novedades, con un ticket."""
+    _sql(store, """
+        CREATE TABLE tickets (
+            ticket_id TEXT PRIMARY KEY, employee_email TEXT NOT NULL, category TEXT NOT NULL,
+            description TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+            idempotency_key TEXT UNIQUE
+        )
+    """)
+    _sql(store, "INSERT INTO tickets VALUES ('TICK-VIEJO1', 'ana@nubbix.com', 'IT', ?, 'OPEN', ?, 'k0')", DESC, WHEN)
+
+
+def test_base_anterior_se_actualiza_sin_perder_tickets(store):
+    _old_database(store)
+    old = store.get("ana@nubbix.com", "TICK-VIEJO1")
+    assert (old["description"], old["last_update"], old["last_update_at"]) == (DESC, None, None)
+    assert store.create("ana@nubbix.com", "IT", DESC, "k1")["last_update"] is None
+    assert _count(store) == 2
+
+
+def test_base_anterior_abierta_por_varios_a_la_vez(store):
+    _old_database(store)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        found = list(pool.map(lambda _: store.get("ana@nubbix.com", "TICK-VIEJO1"), range(32)))
+    assert all(found)
+
+
+@pytest.mark.parametrize("old", [False, True], ids=["base_nueva", "base_anterior"])
+@pytest.mark.parametrize("column", ["last_update", "last_update_at"])
+def test_la_novedad_y_su_fecha_van_juntas(store, old, column):
+    if old:
+        _old_database(store)
+    store.create("ana@nubbix.com", "IT", DESC, "k1")
+    with pytest.raises(sqlite3.IntegrityError):
+        _sql(store, f"UPDATE tickets SET {column} = 'x'")
 
 
 def test_no_crea_directorios_faltantes(tmp_path):

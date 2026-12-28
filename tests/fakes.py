@@ -22,6 +22,8 @@ TICKET = {
     "description": DESC,
     "status": "OPEN",
     "created_at": "2026-12-28T10:00:00+00:00",
+    "last_update": None,
+    "last_update_at": None,
 }
 
 
