@@ -144,6 +144,12 @@ async def test_transitorio_sin_reintentos_es_error(deps_with, caplog):
     assert "anthropic 529" in caplog.text
 
 
+async def test_error_inesperado_del_llm_deja_el_detalle_en_el_log(deps_with, caplog):
+    r = await run(deps_with([RuntimeError("detalle interno")]))
+    assert (r.stop_reason, r.answer) == ("error", STOP_MESSAGES["error"])
+    assert "RuntimeError: detalle interno" in caplog.text
+
+
 async def test_falla_de_la_busqueda_es_error_sin_detalles(deps_with, caplog):
     class Broken:
         def embed_query(self, query):

@@ -71,6 +71,7 @@ def test_esquemas_para_el_modelo(make_toolbox):
 @pytest.mark.parametrize("role", ["HR", "IT", "Finance"])
 def test_search_docs_nombra_su_dominio(role, make_toolbox):
     search = next(t for t in make_toolbox(role).model_tools() if t["name"] == "search_docs")
+    assert ("reembolsos educativos" in search["description"]) == (role == "Finance")
     assert {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}[role] in search["description"]
 
 

@@ -135,6 +135,7 @@ SCENARIOS = {
         lambda: [dataclasses.replace(tool("search_docs", query="x"), truncated=True)], "error", 1,
     ),
     "error_fatal_del_llm": Scenario(lambda: [FatalLLMError("clave inválida")], "error", 0),
+    "error_inesperado_del_llm": Scenario(lambda: [RuntimeError("detalle interno")], "error", 0),
     "argumentos_corregibles": Scenario(
         lambda: [tool("search_docs"), tool("search_docs", query="vpn"), text("Listo")],
         "respuesta", 3, ("search_docs",),

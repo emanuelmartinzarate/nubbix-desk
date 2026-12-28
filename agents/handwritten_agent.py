@@ -20,7 +20,7 @@ from desk.budget import Budget, BudgetExceeded, Limits
 from desk.config import ConfigError, load_settings
 from desk.deps import Deps, open_deps
 from desk.inputs import validate_input
-from desk.llm import FatalLLMError, TransientLLMError, call_llm
+from desk.llm import call_llm
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
@@ -64,9 +64,10 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
         except BudgetExceeded as e:
             stop_reason = e.reason
             break
-        # Corte 2: el proveedor falló (reintentos agotados o error que no se arregla reintentando).
-        except (TransientLLMError, FatalLLMError) as e:
-            logger.error("falló el LLM: %s", e)
+        # Corte 2: el LLM falló (reintentos agotados, error que no se arregla reintentando o uno
+        # inesperado). El detalle va al log, nunca a la respuesta.
+        except Exception as e:
+            logger.error("falló el LLM: %s: %s", type(e).__name__, e)
             stop_reason = "error"
             break
 

@@ -322,6 +322,27 @@ async def test_si_se_corta_despues_de_crear_reanudar_devuelve_el_mismo_ticket(de
     assert s["stop_reason"] == "respuesta" and s["created_tickets"] == ids and len(ids) == 1
 
 
+@pytest.mark.parametrize("first", [
+    lambda: [create(), FatalLLMError("clave inválida")],  # terminó cortada, con un ticket creado
+    lambda: [create()],  # quedó en pausa, sin contestar
+], ids=["terminada", "en_pausa"])
+async def test_reusar_el_hilo_empieza_de_cero(first, deps_with, tmp_path):
+    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
+        script = first()
+        deps = deps_with(script)
+        graph = build_specialist(deps, saver)
+        await graph.ainvoke(request(deps), CONFIG)
+        if len(script) > 1:
+            assert (await graph.ainvoke(Command(resume=True), CONFIG))["stop_reason"] == "error"
+
+        again = deps_with([tool("search_docs", query="x"), text("14 días")])
+        s = await build_specialist(again, saver).ainvoke(request(again), CONFIG)
+    assert again.llm.calls[0]["messages"] == [{"role": "user", "content": "¿Vacaciones?"}]
+    assert (s["stop_reason"], s["answer"]) == ("respuesta", "14 días")
+    assert (s["tools_used"], s["created_tickets"], s["decisions"]) == (["search_docs"], [], {})
+    assert s["budget"]["steps"] == 2
+
+
 class ParentState(TypedDict, total=False):
     outputs: Annotated[list[dict], operator.add]
 

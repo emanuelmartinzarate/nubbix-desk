@@ -14,7 +14,7 @@ from typing import Annotated, Literal, TypedDict
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import interrupt
+from langgraph.types import Overwrite, interrupt
 
 from desk.budget import Budget, BudgetExceeded
 from desk.deps import Deps
@@ -48,7 +48,7 @@ class SpecialistState(TypedDict, total=False):
     decisions: dict[str, bool]  # id de la llamada → aprobada
     # Salida, junto con `domain` y `budget`.
     answer: str
-    stop_reason: str
+    stop_reason: str  # vacío mientras la consulta sigue en curso o en pausa
     tools_used: list[str]
     created_tickets: list[str]
     unconfirmed_ticket: bool  # un alta que falló sin saberse si se guardó
@@ -75,7 +75,9 @@ def _stop(state: SpecialistState, budget: Budget, reason: str) -> dict:
 def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:
     """Un solo subgrafo para los tres dominios: `domain` define el prompt, el documento y las herramientas.
 
-    Sin `checkpointer` usa el del grafo padre; el parámetro es para probarlo aislado.
+    Sin `checkpointer` usa el del grafo padre; el parámetro es para probarlo aislado. En ese caso cada
+    hilo es para una sola consulta: no hay memoria entre consultas, y si se reusa el hilo la nueva
+    empieza de cero y descarta la anterior, incluso si esperaba una confirmación.
     """
     # Se cargan al construir: un prompt que falta se descubre antes de atender una consulta.
     systems = {domain: load_prompt(version).system for domain, version in PROMPT_VERSIONS.items()}
@@ -88,9 +90,10 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
 
     async def start(state: SpecialistState) -> dict:
         return {
-            "messages": [{"role": "user", "content": state["query"]}],
+            # Overwrite y no una suma: en un hilo reusado quedarían los mensajes de la consulta anterior.
+            "messages": Overwrite([{"role": "user", "content": state["query"]}]),
             "seen_calls": [], "decisions": {}, "tools_used": [], "created_tickets": [],
-            "unconfirmed_ticket": False,
+            "unconfirmed_ticket": False, "stop_reason": "", "answer": "",
         }
 
     async def model(state: SpecialistState) -> dict:
