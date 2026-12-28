@@ -1,0 +1,356 @@
+"""Grafo principal: ruta, especialistas en paralelo, partes faltantes, merge y pausa por confirmación."""
+
+import dataclasses
+import json
+import time
+
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.types import Command
+
+from agents import graph as graph_module
+from agents.graph import build_graph, run_query
+from desk.llm import FatalLLMError, TransientLLMError
+from desk.mcp_client import ToolBackendError
+from desk.prompts import load_prompt
+from desk.result import STOP_MESSAGES, stop_answer
+from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
+from mcp_server.validation import InvalidInput
+
+QUERY = "Tengo dos dudas distintas"
+MISSING_FINANCE = "No pude completar la parte de Finance."
+TICKET_ID = "TICK-A1B2C3"
+CREATED = f"El ticket {TICKET_ID} sí quedó creado."
+
+
+@pytest.fixture
+def run(deps_with):
+    """Corre una consulta con un guion por rol. Devuelve el resultado y las dependencias."""
+
+    async def go(*, parallel=True, saver=None, tickets=None, delay_s=0.0, overrides=None, **scripts):
+        deps = deps_with([], tickets=tickets, **(overrides or {}))
+        deps.llm = RoleLLM(delay_s=delay_s, **scripts)
+        result = await run_query(QUERY, USER, deps, saver or InMemorySaver(), parallel=parallel)
+        json.dumps(result.to_dict())
+        return result, deps
+
+    return go
+
+
+async def resume(deps, saver, thread_id: str, approve: bool) -> dict:
+    """Reanuda a mano: el estado final del grafo."""
+    config = {"configurable": {"thread_id": thread_id}}
+    return await build_graph(deps, saver).ainvoke(Command(resume=approve), config)
+
+
+# Ruta.
+
+
+async def test_ruta_vacia_es_fuera_de_alcance(run):
+    r, deps = await run(router=[routed()])
+    assert (r.stop_reason, r.route, r.steps, r.tools_used) == ("fuera_de_alcance", [], 1, [])
+    assert r.answer == STOP_MESSAGES["fuera_de_alcance"]
+    assert deps.llm.roles == ["router"]
+
+
+@pytest.mark.parametrize("script,steps", [
+    ([text("no es json"), text("tampoco")], 2),
+    ([FatalLLMError("detalle interno")], 0),
+    ([TransientLLMError("detalle interno")], 0),
+    ([RuntimeError("detalle interno")], 0),
+], ids=["salida_invalida", "fatal", "transitorio_agotado", "inesperado"])
+async def test_si_falla_el_router_es_error_sin_ruta(script, steps, run, caplog):
+    r, deps = await run(router=script, overrides={"api_max_retries": 0})
+    assert (r.stop_reason, r.route, r.steps, r.answer) == ("error", None, steps, STOP_MESSAGES["error"])
+    assert set(deps.llm.roles) == {"router"}
+    assert "router" in caplog.text
+
+
+async def test_el_router_cortado_por_presupuesto_informa_su_motivo(run):
+    r, _ = await run(router=[text("no es json", cost_usd=0.03)])
+    assert (r.stop_reason, r.route, r.steps, r.cost_usd) == ("max_costo", None, 1, 0.03)
+    assert r.answer == STOP_MESSAGES["max_costo"]
+
+
+# Un dominio.
+
+
+async def test_un_dominio_pasa_sin_merge(run):
+    r, deps = await run(router=[routed("HR", cost_usd=0.001)], HR=[text("14 días", cost_usd=0.002)])
+    assert (r.stop_reason, r.route, r.answer, r.steps) == ("respuesta", ["HR"], "14 días", 2)
+    assert (r.query, r.cost_usd, r.trace_id) == (QUERY, pytest.approx(0.003), None)
+    assert deps.llm.roles == ["router", "HR"]
+
+
+async def test_un_dominio_usa_todo_el_presupuesto_restante(run):
+    searches = [tool("search_docs", query=f"tema {i}") for i in range(3)]
+    r, _ = await run(router=[routed("HR")], HR=[*searches, text("listo")], overrides={"max_steps": 5})
+    assert (r.stop_reason, r.steps, r.tools_used) == ("respuesta", 5, ["search_docs"])
+
+
+async def test_un_dominio_cortado_da_el_mensaje_fijo(run):
+    r, _ = await run(router=[routed("Finance")], Finance=[FatalLLMError("x")])
+    assert (r.stop_reason, r.answer, r.route) == ("error", STOP_MESSAGES["error"], ["Finance"])
+
+
+# Dos o tres dominios.
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+async def test_dos_dominios_se_integran(parallel, run):
+    r, deps = await run(
+        parallel=parallel, router=[routed("Finance", "HR", cost_usd=0.001)],
+        HR=[tool("search_docs", query="x"), text("Parte HR", cost_usd=0.002)],
+        Finance=[text("Parte Finance", cost_usd=0.003)], merge=[text(" Todo junto ", cost_usd=0.004)],
+    )
+    assert (r.stop_reason, r.answer, r.route) == ("respuesta", "Todo junto", ["HR", "Finance"])
+    assert (r.steps, r.cost_usd) == (5, pytest.approx(0.010))
+    [call] = [c for role, c in deps.llm.calls if role == "merge"]
+    assert call["system"] == load_prompt("merge_v1").system
+    assert call["model"] == deps.settings.merge_model and not call["tools"]
+    assert json.loads(call["messages"][0]["content"]) == {
+        "consulta": QUERY,
+        "partes": [{"area": "HR", "texto": "Parte HR"}, {"area": "Finance", "texto": "Parte Finance"}],
+    }
+
+
+async def test_herramientas_sin_repetir_en_el_orden_de_los_dominios(run):
+    r, _ = await run(
+        router=[routed("IT", "Finance")], merge=[text("ok")],
+        IT=[tool("get_ticket_status", ticket_id=TICKET_ID), tool("search_docs", query="x"), text("a")],
+        Finance=[tool("search_docs", query="x"), text("b")],
+    )
+    assert r.tools_used == ["get_ticket_status", "search_docs"]
+
+
+async def test_en_paralelo_las_ramas_corren_a_la_vez(run):
+    scripts = lambda: {  # noqa: E731
+        "router": [routed("HR", "Finance")], "HR": [text("a")], "Finance": [text("b")], "merge": [text("ab")],
+    }
+    start = time.monotonic()
+    await run(delay_s=0.2, **scripts())
+    middle = time.monotonic()
+    await run(delay_s=0.2, parallel=False, **scripts())
+    end = time.monotonic()
+    assert middle - start < 0.35
+    assert end - middle >= 0.4
+
+
+@pytest.mark.parametrize("parallel,low,high", [(True, 0.19, 0.35), (False, 0.39, 10)])
+async def test_el_tiempo_cobrado_es_el_maximo_o_la_suma(parallel, low, high, deps_with):
+    deps = deps_with([])
+    deps.llm = RoleLLM(
+        delay_s=0.2, router=[routed("HR", "Finance")], HR=[text("a")], Finance=[text("b")],
+        merge=[text("ab")],
+    )
+    saver = InMemorySaver()
+    r = await run_query(QUERY, USER, deps, saver, parallel=parallel)
+    s = await build_graph(deps, saver).aget_state({"configurable": {"thread_id": r.thread_id}})
+    assert low <= s.values["budget"]["elapsed_s"] < high
+
+
+@pytest.mark.parametrize("parallel,stop_reason", [(True, "respuesta"), (False, "max_tiempo")])
+async def test_en_secuencia_el_tiempo_restante_se_reparte(parallel, stop_reason, run):
+    # Finance hace 4 llamadas de 0,2 s: entran en los 1,1 s totales, pero no en la mitad que le toca en
+    # secuencia. Los argumentos son inválidos a propósito: ninguna llega a buscar.
+    finance = [tool("search_docs", otro=str(i)) for i in range(3)] + [text("b")]
+    r, _ = await run(
+        parallel=parallel, delay_s=0.2, router=[routed("HR", "Finance")], HR=[text("a")], Finance=finance,
+        merge=[text("ab")], overrides={"max_seconds": 1.1},
+    )
+    assert r.stop_reason == stop_reason
+
+
+# Partes que faltan.
+
+
+async def test_una_rama_cortada_deja_la_otra_y_avisa(run):
+    r, deps = await run(router=[routed("HR", "Finance")], HR=[text("14 días")], Finance=[FatalLLMError("x")])
+    assert r.answer == f"14 días\n\n{MISSING_FINANCE}"
+    assert (r.stop_reason, r.steps) == ("error", 2)
+    assert "merge" not in deps.llm.roles
+
+
+async def test_tres_ramas_y_una_cortada_integra_las_otras_dos(run):
+    r, _ = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text("b")],
+        Finance=[tool("search_docs", query="x"), tool("search_docs", query="x")], merge=[text("a y b")],
+    )
+    assert (r.answer, r.stop_reason) == (f"a y b\n\n{MISSING_FINANCE}", "llamada_repetida")
+
+
+async def test_dos_cortadas_manda_el_motivo_de_la_primera_segun_domains(run):
+    r, _ = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")],
+        IT=[tool("search_docs", query="x"), tool("search_docs", query="x")], Finance=[FatalLLMError("x")],
+    )
+    assert r.answer == f"a\n\nNo pude completar la parte de IT. {MISSING_FINANCE}"
+    assert r.stop_reason == "llamada_repetida"
+
+
+async def test_todas_cortadas_da_el_mensaje_fijo_sin_merge(run):
+    r, deps = await run(
+        router=[routed("HR", "Finance")], Finance=[FatalLLMError("x")],
+        HR=[tool("search_docs", query="x"), tool("search_docs", query="x")],
+    )
+    assert (r.stop_reason, r.answer) == ("llamada_repetida", STOP_MESSAGES["llamada_repetida"])
+    assert "merge" not in deps.llm.roles
+
+
+async def test_un_error_que_escapa_del_especialista_no_tira_la_otra_rama(run, monkeypatch, caplog):
+    from agents import specialist
+
+    def broken(calls, toolbox):
+        raise RuntimeError("detalle interno")
+
+    # La tercera vez es en el nodo de herramientas, que no espera que falle.
+    calls = iter([({}, None)] * 2)
+    monkeypatch.setattr(specialist, "review_calls", lambda c, t: next(calls, None) or broken(c, t))
+    r, _ = await run(
+        router=[routed("HR", "Finance")], HR=[text("14 días")], Finance=[tool("search_docs", query="x")],
+    )
+    assert (r.answer, r.stop_reason) == (f"14 días\n\n{MISSING_FINANCE}", "error")
+    assert r.steps == 3  # lo que gastó la rama antes de fallar también se cobra
+    assert "detalle interno" in caplog.text
+
+
+# Merge que falla.
+
+
+@pytest.mark.parametrize("merge,stop_reason,steps", [
+    ([FatalLLMError("x")], "error", 3), ([TransientLLMError("x")], "error", 3),
+    ([RuntimeError("x")], "error", 3),
+    ([text(" \n")], "error", 4), ([text("a medi", truncated=True)], "error", 4),
+], ids=["fatal", "transitorio", "inesperado", "vacio", "truncado"])
+async def test_si_falla_el_merge_el_codigo_junta_las_partes(merge, stop_reason, steps, run):
+    r, _ = await run(
+        router=[routed("HR", "Finance")], HR=[text("Parte uno")], Finance=[text("Parte dos")], merge=merge,
+        overrides={"api_max_retries": 0},
+    )
+    assert (r.stop_reason, r.steps) == (stop_reason, steps)
+    assert "No pude integrar" in r.answer
+    assert "HR:\nParte uno" in r.answer and "Finance:\nParte dos" in r.answer
+
+
+async def test_sin_presupuesto_para_el_merge_se_juntan_las_partes(run):
+    r, deps = await run(
+        router=[routed("HR", "Finance")], HR=[text("Parte uno", cost_usd=0.03)], Finance=[text("Parte dos")],
+        merge=[text("no llega")],
+    )
+    assert r.stop_reason == "max_costo" and "Parte uno" in r.answer and "Parte dos" in r.answer
+    assert "merge" not in deps.llm.roles
+
+
+# Tickets y confirmación.
+
+
+async def paused(run, saver, *, it=(), **kw):
+    return await run(
+        saver=saver, router=[routed("IT", "Finance", cost_usd=0.001)],
+        IT=[dataclasses.replace(create(), cost_usd=0.002), *it],
+        Finance=[tool("search_docs", query="x"), text("Día 5", cost_usd=0.003)], **kw,
+    )
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+async def test_con_una_confirmacion_pendiente_devuelve_lo_que_va_y_no_integra(parallel, run):
+    r, deps = await paused(run, InMemorySaver(), parallel=parallel)
+    assert (r.stop_reason, r.route) == ("pendiente_confirmacion", ["IT", "Finance"])
+    assert "IT" in r.answer and DESC in r.answer and r.thread_id
+    # También cuenta la rama que ya terminó.
+    assert (r.steps, r.cost_usd, r.tools_used) == (4, pytest.approx(0.006), ["search_docs"])
+    assert deps.tickets.calls == [] and "merge" not in deps.llm.roles
+
+
+async def test_al_reanudar_no_se_pierde_el_gasto_ni_se_repite_nada(run, tmp_path):
+    db = str(tmp_path / "checkpoints.db")
+    async with AsyncSqliteSaver.from_conn_string(db) as saver:
+        r, deps = await paused(run, saver)
+    deps.llm = RoleLLM(IT=[text(f"Creé {TICKET_ID}")], merge=[text(f"Creé {TICKET_ID}. Día 5")])
+    async with AsyncSqliteSaver.from_conn_string(db) as saver:
+        s = await resume(deps, saver, r.thread_id, True)
+    assert (s["stop_reason"], s["answer"]) == ("respuesta", f"Creé {TICKET_ID}. Día 5")
+    assert (s["budget"]["steps"], s["budget"]["cost_usd"]) == (6, pytest.approx(0.006))
+    assert deps.llm.roles == ["IT", "merge"] and len(deps.tickets.calls) == 1
+
+
+async def test_si_el_merge_omite_el_ticket_creado_lo_agrega_el_codigo(run):
+    saver = InMemorySaver()
+    r, deps = await paused(run, saver, it=[text(f"Creé {TICKET_ID}")], merge=[text("Listo. Día 5")])
+    s = await resume(deps, saver, r.thread_id, True)
+    assert (s["answer"], s["stop_reason"]) == (f"Listo. Día 5\n\n{CREATED}", "respuesta")
+
+
+async def test_un_ticket_creado_en_una_rama_cortada_se_nombra(run):
+    saver = InMemorySaver()
+    r, deps = await paused(run, saver, it=[FatalLLMError("x")])
+    s = await resume(deps, saver, r.thread_id, True)
+    assert s["answer"] == f"Día 5\n\nNo pude completar la parte de IT. {CREATED}"
+
+
+@pytest.mark.parametrize(
+    "finance", [[text("Día 5")], [FatalLLMError("x")]], ids=["otra_bien", "todas_cortadas"]
+)
+async def test_un_alta_sin_confirmar_se_avisa(finance, run):
+    tickets, saver = FakeTickets(), InMemorySaver()
+    tickets.reply = ToolBackendError("timeout")
+    r, deps = await run(
+        saver=saver, tickets=tickets, router=[routed("IT", "Finance")], IT=[create()], Finance=finance,
+    )
+    s = await resume(deps, saver, r.thread_id, True)
+    warning = stop_answer("error", [], unconfirmed_ticket=True).removeprefix(STOP_MESSAGES["error"]).strip()
+    assert s["answer"].endswith(warning) and s["stop_reason"] == "error"
+
+
+async def test_si_la_rama_falla_justo_despues_de_crear_se_avisa(run, monkeypatch):
+    from agents import specialist
+
+    def broken(*_args):
+        raise RuntimeError("detalle interno")
+
+    saver = InMemorySaver()
+    r, deps = await paused(run, saver)
+    monkeypatch.setattr(specialist, "tool_result_block", broken)
+    s = await resume(deps, saver, r.thread_id, True)
+    assert len(deps.tickets.calls) == 1 and s["stop_reason"] == "error"
+    assert "No pude completar la parte de IT. No pude confirmar si el ticket quedó creado" in s["answer"]
+    assert (s["budget"]["steps"], s["budget"]["cost_usd"]) == (4, pytest.approx(0.006))
+
+
+# Entrada, hilos y fallas del propio grafo.
+
+
+@pytest.mark.parametrize("query,email", [("  ", USER), ("x" * 2001, USER), ("hola", "ana")])
+async def test_entrada_invalida_no_llama_al_llm(query, email, deps_with):
+    deps = deps_with([])
+    with pytest.raises(InvalidInput):
+        await run_query(query, email, deps, InMemorySaver())
+    assert deps.llm.calls == []
+
+
+async def test_cada_consulta_usa_su_propio_hilo(run):
+    saver = InMemorySaver()
+    first, _ = await run(saver=saver, router=[routed("HR")], HR=[text("a")])
+    second, _ = await run(saver=saver, router=[routed("HR")], HR=[text("b")])
+    assert first.thread_id != second.thread_id and (first.answer, second.answer) == ("a", "b")
+
+
+async def test_si_falla_el_grafo_es_error_con_lo_gastado(run, monkeypatch, caplog):
+    def broken(*_args):
+        raise RuntimeError("detalle interno")
+
+    monkeypatch.setattr(graph_module, "_assemble", broken)
+    r, _ = await run(router=[routed("HR")], HR=[text("a")])
+    assert (r.stop_reason, r.answer, r.route, r.steps) == ("error", STOP_MESSAGES["error"], ["HR"], 2)
+    assert "detalle interno" in caplog.text
+
+
+async def test_si_no_se_puede_guardar_el_estado_es_error(run, caplog):
+    class Broken(InMemorySaver):
+        async def aget_tuple(self, config):
+            raise OSError("disco lleno")
+
+    r, _ = await run(saver=Broken(), router=[routed("HR")], HR=[text("a")])
+    assert (r.stop_reason, r.answer, r.route) == ("error", STOP_MESSAGES["error"], None)
+    assert "disco lleno" in caplog.text

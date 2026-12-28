@@ -4,12 +4,18 @@ Los guiones (`SCENARIOS`) los comparten el loop a mano y el grafo: con las misma
 tienen que terminar igual.
 """
 
+import asyncio
 import copy
 import dataclasses
 import itertools
+import json
 from collections.abc import Callable
 
+from agents.merge import PROMPT_VERSION as MERGE_PROMPT
+from agents.router import PROMPT_VERSION as ROUTER_PROMPT
+from agents.specialist import PROMPT_VERSIONS
 from desk.llm import FatalLLMError, LLMResponse, ToolCall
+from desk.prompts import load_prompt
 from desk.result import stop_answer
 
 _ids = itertools.count(1)
@@ -63,6 +69,41 @@ class FakeLLM:
         if isinstance(item, Exception):
             raise item
         return item
+
+
+class RoleLLM:
+    """Un guion por rol (`router`, `HR`, `IT`, `Finance`, `merge`), que reconoce por el prompt.
+
+    Las ramas corren a la vez y no hay un orden fijo entre ellas. `delay_s` demora solo a los
+    especialistas.
+    """
+
+    def __init__(self, *, delay_s: float = 0.0, **scripts: list[LLMResponse | Exception]):
+        versions = {"router": ROUTER_PROMPT, "merge": MERGE_PROMPT, **PROMPT_VERSIONS}
+        self._roles = {load_prompt(version).system: role for role, version in versions.items()}
+        self._scripts = {role: list(script) for role, script in scripts.items()}
+        self._delay_s = delay_s
+        self.calls: list[tuple[str, dict]] = []
+
+    @property
+    def roles(self) -> list[str]:
+        """A quién se llamó, en orden."""
+        return [role for role, _ in self.calls]
+
+    async def complete(self, **request) -> LLMResponse:
+        role = self._roles[request["system"]]
+        self.calls.append((role, copy.deepcopy(request)))
+        item = self._scripts[role].pop(0)
+        if role in PROMPT_VERSIONS:
+            await asyncio.sleep(self._delay_s)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def routed(*domains: str, cost_usd: float = 0.0) -> LLMResponse:
+    """La salida del router con esos dominios."""
+    return text(json.dumps({"domains": domains}), cost_usd=cost_usd)
 
 
 def turn(*responses: LLMResponse) -> LLMResponse:

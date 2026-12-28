@@ -23,7 +23,7 @@ from desk.mcp_client import TicketClient, ToolBackendError
 from desk.prompts import load_prompt
 from desk.result import ONE_TICKET_PER_TURN, STOP_MESSAGES, TICKET_REJECTED, stop_answer
 from desk.tools import Toolbox
-from fakes import DESC, SCENARIOS, USER, FakeTickets, create, text, tool, turn
+from fakes import DESC, SCENARIOS, USER, FakeTickets, RoleLLM, create, text, tool, turn
 
 THREAD = "hilo-1"
 CONFIG = {"configurable": {"thread_id": THREAD}}
@@ -363,20 +363,10 @@ def parent_graph(deps, saver):
     return graph.compile(checkpointer=saver)
 
 
-class LLMByDomain:
-    """Un guion por dominio: las ramas corren a la vez y no hay un orden fijo entre ellas."""
-
-    def __init__(self, **scripts):
-        self._scripts = {load_prompt(PROMPT_VERSIONS[d]).system: list(r) for d, r in scripts.items()}
-
-    async def complete(self, *, system, **_request):
-        return self._scripts[system].pop(0)
-
-
 async def test_ramas_en_paralelo_con_pausa_y_reanudacion_desde_disco(deps_with, tmp_path):
     db = str(tmp_path / "checkpoints.db")
     deps = deps_with([])
-    deps.llm = LLMByDomain(HR=[text("14 días")], IT=[create()])
+    deps.llm = RoleLLM(HR=[text("14 días")], IT=[create()])
     async with AsyncSqliteSaver.from_conn_string(db) as saver:
         paused = await parent_graph(deps, saver).ainvoke({}, CONFIG)
     assert [p.value for p in paused["__interrupt__"]] == [{"category": "IT", "description": DESC}]
@@ -384,7 +374,7 @@ async def test_ramas_en_paralelo_con_pausa_y_reanudacion_desde_disco(deps_with, 
 
     # Otro proceso: grafo, dependencias y conexión nuevos. HR no tiene guion: si se repite, falla.
     later = deps_with([])
-    later.llm = LLMByDomain(HR=[], IT=[text("Creado")])
+    later.llm = RoleLLM(HR=[], IT=[text("Creado")])
     async with AsyncSqliteSaver.from_conn_string(db) as saver:
         s = await parent_graph(later, saver).ainvoke(Command(resume=True), CONFIG)
     assert [(o["domain"], o["stop_reason"], o["answer"]) for o in s["outputs"]] == [

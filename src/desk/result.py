@@ -29,26 +29,44 @@ _UNCONFIRMED_TICKET = (
 )
 
 
+def ticket_notes(created_tickets: list[str], unconfirmed_ticket: bool) -> list[str]:
+    """Las frases que cuentan qué altas se hicieron, o pudieron haberse hecho."""
+    notes = []
+    if len(created_tickets) == 1:
+        notes.append(f"El ticket {created_tickets[0]} sí quedó creado.")
+    elif created_tickets:
+        listed = f"{', '.join(created_tickets[:-1])} y {created_tickets[-1]}"
+        notes.append(f"Los tickets {listed} sí quedaron creados.")
+    if unconfirmed_ticket:
+        notes.append(_UNCONFIRMED_TICKET)
+    return notes
+
+
 def stop_answer(reason: str, created_tickets: list[str], *, unconfirmed_ticket: bool = False) -> str:
     """El mensaje de un corte. Lo que sí se hizo, o pudo haberse hecho, no se oculta.
 
     `unconfirmed_ticket`: un alta aprobada falló sin saberse si el server llegó a guardar el ticket.
     """
-    parts = [STOP_MESSAGES[reason]]
-    if len(created_tickets) == 1:
-        parts.append(f"El ticket {created_tickets[0]} sí quedó creado.")
-    elif created_tickets:
-        listed = f"{', '.join(created_tickets[:-1])} y {created_tickets[-1]}"
-        parts.append(f"Los tickets {listed} sí quedaron creados.")
-    if unconfirmed_ticket:
-        parts.append(_UNCONFIRMED_TICKET)
-    return " ".join(parts)
+    return " ".join([STOP_MESSAGES[reason], *ticket_notes(created_tickets, unconfirmed_ticket)])
+
+
+def missing_part(domain: str) -> str:
+    return f"No pude completar la parte de {domain}."
+
+
+def pending_answer(ticket: dict, created_tickets: list[str], unconfirmed_ticket: bool) -> str:
+    """Lo que tiene que decidir el empleado, con los argumentos tal como se van a guardar."""
+    ask = (
+        "Necesito tu confirmación para crear este ticket.\n"
+        f"Categoría: {ticket['category']}\nDescripción: {ticket['description']}"
+    )
+    return "\n\n".join([ask, *ticket_notes(created_tickets, unconfirmed_ticket)])
 
 
 @dataclass
 class DeskResult:
     query: str
-    route: list[str] | None  # None: el agente único no rutea
+    route: list[str] | None  # None: el agente único no rutea, o el router falló
     answer: str
     tools_used: list[str]  # herramientas que se arrancaron, sin repetir, en orden de primer uso
     steps: int  # llamadas al LLM que respondieron

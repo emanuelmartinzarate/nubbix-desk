@@ -39,6 +39,17 @@ def test_split_reserva_el_merge():
     assert b.split(3).max_steps == 3
 
 
+def test_split_en_secuencia_reparte_el_tiempo():
+    b = Budget(Limits(12, 0.02, 60), steps=1, cost_usd=0.002, elapsed_s=2)
+    assert b.split(2, parallel=False) == Limits(5, pytest.approx(0.006), 29)
+
+
+def test_remaining_es_todo_lo_que_queda():
+    b = Budget(Limits(12, 0.02, 60), steps=1, cost_usd=0.002, elapsed_s=2)
+    assert b.remaining() == Limits(11, pytest.approx(0.018), 58)
+    assert Budget(Limits(2, 0.01, 10), steps=3, cost_usd=0.02, elapsed_s=11).remaining() == Limits(0, 0.0, 0.0)
+
+
 def test_split_de_un_presupuesto_agotado_no_da_negativos():
     b = Budget(Limits(2, 0.01, 10), steps=3, cost_usd=0.02, elapsed_s=11)
     assert b.split(2) == Limits(0, 0.0, 0.0)

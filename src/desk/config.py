@@ -26,6 +26,7 @@ class Settings:
     openai_api_key: str | None
     router_model: str
     specialist_model: str
+    merge_model: str
     judge_model: str
     max_tokens: int
     api_max_retries: int
@@ -72,6 +73,7 @@ def _num(name: str, default, cast, allow_zero: bool = False):
 def load_settings(env_file: str | None = ".env") -> Settings:
     if env_file:
         load_dotenv(env_file, override=False)
+    specialist_model = _str("SPECIALIST_MODEL", "claude-haiku-5-5")
     return Settings(
         local_embedding_model=_str("LOCAL_EMBEDDING_MODEL", "intfloat/multilingual-e5-small"),
         headers_max_chars=_num("HEADERS_MAX_CHARS", 1200, int),
@@ -82,7 +84,8 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         anthropic_api_key=_str("ANTHROPIC_API_KEY", None),
         openai_api_key=_str("OPENAI_API_KEY", None),
         router_model=_str("ROUTER_MODEL", "claude-haiku-5-5"),
-        specialist_model=_str("SPECIALIST_MODEL", "claude-haiku-5-5"),
+        specialist_model=specialist_model,
+        merge_model=_str("MERGE_MODEL", specialist_model),
         judge_model=_str("JUDGE_MODEL", "gpt-6-luna"),
         max_tokens=_num("MAX_TOKENS", 800, int),
         api_max_retries=_num("API_MAX_RETRIES", 3, int, allow_zero=True),

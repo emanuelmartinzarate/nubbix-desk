@@ -40,16 +40,25 @@ class Budget:
         self.elapsed_s += elapsed_s
         self.steps += steps
 
-    def split(self, n: int) -> Limits:
-        """Límites de cada una de n ramas paralelas, reservando lo necesario para el merge.
+    def remaining(self) -> Limits:
+        """Todo lo que queda, para una única rama: no hay merge que reservar."""
+        return Limits(
+            max_steps=max(0, self.limits.max_steps - self.steps),
+            max_cost_usd=max(0.0, self.limits.max_cost_usd - self.cost_usd),
+            max_seconds=self.remaining_s,
+        )
+
+    def split(self, n: int, *, parallel: bool = True) -> Limits:
+        """Límites de cada una de n ramas, reservando lo necesario para el merge.
 
         Pasos: se aparta uno para el merge. Costo: se aparta una parte igual a la de cada rama.
-        Tiempo: las ramas corren a la vez, así que cada una tiene todo el restante.
+        Tiempo: en paralelo corren a la vez y cada una tiene todo el restante; en secuencia se reparte.
         """
+        left = self.remaining()
         return Limits(
-            max_steps=max(0, self.limits.max_steps - self.steps - 1) // n,
-            max_cost_usd=max(0.0, self.limits.max_cost_usd - self.cost_usd) / (n + 1),
-            max_seconds=self.remaining_s,
+            max_steps=max(0, left.max_steps - 1) // n,
+            max_cost_usd=left.max_cost_usd / (n + 1),
+            max_seconds=left.max_seconds if parallel else left.max_seconds / n,
         )
 
     def to_dict(self) -> dict:

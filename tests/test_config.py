@@ -37,6 +37,13 @@ def test_env_overrides(monkeypatch):
     assert (s.max_cost_usd, s.router_model, s.tickets_db, s.top_k) == (0.5, "otro", Path("/tmp/t.db"), 3)
 
 
+def test_el_merge_usa_el_modelo_de_los_especialistas_salvo_que_tenga_el_suyo(monkeypatch):
+    monkeypatch.setenv("SPECIALIST_MODEL", "otro")
+    assert load_settings(env_file=None).merge_model == "otro"
+    monkeypatch.setenv("MERGE_MODEL", "propio")
+    assert load_settings(env_file=None).merge_model == "propio"
+
+
 def test_env_file_se_lee_sin_pisar_el_entorno(tmp_path, monkeypatch):
     # load_dotenv escribe en os.environ: setenv + delenv hace que monkeypatch lo restaure al salir.
     monkeypatch.setenv("MAX_STEPS", "")

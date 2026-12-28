@@ -1,6 +1,7 @@
 """Carga de prompts versionados (prompts/*.yaml) y render de templates."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -21,6 +22,7 @@ class PromptTemplate:
     user_template: str = ""
 
 
+@lru_cache  # una lectura por proceso: el grafo se arma en cada consulta
 def _load_all(prompts_dir: Path | None) -> dict[str, PromptTemplate]:
     templates = {}
     for path in sorted((prompts_dir or DEFAULT_PROMPTS_DIR).glob("*.yaml")):
