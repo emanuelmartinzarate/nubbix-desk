@@ -63,9 +63,20 @@ def index_dir(tmp_path, headers_chunks, embedder):
     return path
 
 
+_shared_index: list = []
+
+
 @pytest.fixture
-def index(index_dir, embedder):
-    return open_index(index_dir, embedder.model)
+def index(tmp_path_factory, headers_chunks, embedder):
+    """El mismo índice para toda la corrida: es de solo lectura y armarlo en cada test es lento.
+
+    No es scope="session" porque se armaría antes de que `clean_env` limpie el entorno.
+    """
+    if not _shared_index:
+        path = tmp_path_factory.mktemp("shared") / "index"
+        write_index(headers_chunks, embedder, {"max_chars": 1200}, "sha-test", path)
+        _shared_index.append(open_index(path, embedder.model))
+    return _shared_index[0]
 
 
 @pytest.fixture

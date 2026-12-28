@@ -67,7 +67,10 @@ def _search_tool(scope: str) -> dict:
 _SEARCH_SCOPES = {
     "HR": "las políticas de Recursos Humanos (licencias, vacaciones, home office, feriados y beneficios)",
     "IT": "el manual de IT y Seguridad (accesos, equipos, contraseñas, backups, soporte y bajas)",
-    "Finance": "los procesos de Finanzas (reintegros, viáticos, compras, sueldos, bonos y facturación)",
+    "Finance": (
+        "los procesos de Finanzas (reintegros, viáticos, compras, sueldos, bonos por desempeño y "
+        "facturación)"
+    ),
     "single": "la documentación interna (Recursos Humanos, IT y Finanzas)",
 }
 

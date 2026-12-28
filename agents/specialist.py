@@ -1,0 +1,200 @@
+"""Especialista de un dominio (HR, IT o Finance) como subgrafo: el loop a mano, migrado a LangGraph.
+
+    start → model → (confirm si hay un ticket para aprobar) → tools → model …
+
+Los cortes son los mismos que los de `run_handwritten` y también los decide el código. Todo corte queda
+en `stop_reason`: ningún error de una rama tira abajo el grafo padre.
+"""
+
+import logging
+import operator
+import time
+from typing import Annotated, Literal, TypedDict
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import interrupt
+
+from desk.budget import Budget, BudgetExceeded
+from desk.deps import Deps
+from desk.llm import ToolCall, call_llm
+from desk.prompts import load_prompt
+from desk.result import TICKET_REJECTED, stop_answer
+from desk.tools import SENSITIVE_TOOLS, Toolbox, ToolResult, toolbox_for
+from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
+
+PROMPT_VERSIONS = {
+    "HR": "specialist_hr_v1",
+    "IT": "specialist_it_v1",
+    "Finance": "specialist_finance_v1",
+}
+
+logger = logging.getLogger("nubbix.specialist")
+
+
+class SpecialistState(TypedDict, total=False):
+    """Solo tipos simples: es lo que se guarda en el checkpoint y vuelve igual en otro proceso."""
+
+    # Entrada. `budget` (Budget.to_dict) trae los límites de esta rama.
+    query: str
+    domain: str
+    user_email: str
+    thread_id: str
+    budget: dict
+    # Trabajo.
+    messages: Annotated[list[dict], operator.add]
+    seen_calls: list[str]
+    decisions: dict[str, bool]  # id de la llamada → aprobada
+    # Salida, junto con `domain` y `budget`.
+    answer: str
+    stop_reason: str
+    tools_used: list[str]
+    created_tickets: list[str]
+    unconfirmed_ticket: bool  # un alta que falló sin saberse si se guardó
+
+
+def _pending_calls(state: SpecialistState) -> list[ToolCall]:
+    """Las llamadas del último turno del modelo, que todavía no tienen resultado."""
+    return [
+        ToolCall(block["id"], block["name"], block["input"])
+        for block in state["messages"][-1]["content"] if block["type"] == "tool_use"
+    ]
+
+
+def _stop(state: SpecialistState, budget: Budget, reason: str) -> dict:
+    """Corta con el mensaje fijo. `state` tiene que traer ya los tickets de este turno."""
+    return {
+        "budget": budget.to_dict(), "stop_reason": reason,
+        "answer": stop_answer(
+            reason, state["created_tickets"], unconfirmed_ticket=state["unconfirmed_ticket"]
+        ),
+    }
+
+
+def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:
+    """Un solo subgrafo para los tres dominios: `domain` define el prompt, el documento y las herramientas.
+
+    Sin `checkpointer` usa el del grafo padre; el parámetro es para probarlo aislado.
+    """
+    # Se cargan al construir: un prompt que falta se descubre antes de atender una consulta.
+    systems = {domain: load_prompt(version).system for domain, version in PROMPT_VERSIONS.items()}
+
+    def toolbox_of(state: SpecialistState) -> Toolbox:
+        return toolbox_for(
+            state["domain"], index=deps.index, embedder=deps.embedder, tickets=deps.tickets,
+            user_email=state["user_email"], settings=deps.settings,
+        )
+
+    async def start(state: SpecialistState) -> dict:
+        return {
+            "messages": [{"role": "user", "content": state["query"]}],
+            "seen_calls": [], "decisions": {}, "tools_used": [], "created_tickets": [],
+            "unconfirmed_ticket": False,
+        }
+
+    async def model(state: SpecialistState) -> dict:
+        budget = Budget.from_dict(state["budget"])
+        try:
+            toolbox = toolbox_of(state)
+            response = await call_llm(  # controla el presupuesto antes de llamar
+                deps.llm, budget, deps.settings, model=deps.settings.specialist_model,
+                system=systems[state["domain"]], messages=state["messages"], tools=toolbox.model_tools(),
+            )
+            # Ni el texto ni las llamadas de una respuesta truncada sirven.
+            if response.truncated:
+                logger.error("%s: el modelo cortó la respuesta por largo", state["domain"])
+                return _stop(state, budget, "error")
+            if not response.tool_calls:
+                if not (answer := response.text.strip()):
+                    return _stop(state, budget, "error")
+                return {"budget": budget.to_dict(), "stop_reason": "respuesta", "answer": answer}
+            if has_repeated_call(response.tool_calls, state["seen_calls"]):
+                return _stop(state, budget, "llamada_repetida")
+            skipped, _ = review_calls(response.tool_calls, toolbox)
+            return {
+                "budget": budget.to_dict(),
+                "messages": [{"role": "assistant", "content": response.content}],
+                "seen_calls": state["seen_calls"] + seen_keys(response.tool_calls, skipped),
+            }
+        except BudgetExceeded as e:
+            return _stop(state, budget, e.reason)
+        except Exception as e:  # LLM caído, o algo inesperado: el detalle va al log, nunca a la respuesta
+            logger.error("%s: falló el modelo: %s: %s", state["domain"], type(e).__name__, e)
+            return _stop(state, budget, "error")
+
+    def after_model(state: SpecialistState) -> Literal["confirm", "tools", "__end__"]:
+        if state.get("stop_reason"):
+            return END
+        _, ticket = review_calls(_pending_calls(state), toolbox_of(state))
+        return "confirm" if ticket else "tools"
+
+    async def confirm(state: SpecialistState) -> dict:
+        """Pausa hasta que el empleado conteste. Al reanudar corre de nuevo desde el principio.
+
+        Por eso no tiene efectos. Tampoco lleva `try`: `interrupt` funciona lanzando una excepción.
+        """
+        toolbox = toolbox_of(state)
+        _, ticket = review_calls(_pending_calls(state), toolbox)
+        approved = interrupt(toolbox.clean_arguments(ticket))
+        return {"decisions": {**state["decisions"], ticket.id: approved is True}}
+
+    async def tools(state: SpecialistState) -> dict:
+        """Ejecuta el turno. Si el proceso muere acá, al reanudar se repite entero.
+
+        La clave de idempotencia sale del estado, así que el server devuelve el mismo ticket.
+        """
+        budget = Budget.from_dict(state["budget"])
+        toolbox = toolbox_of(state)
+        calls = _pending_calls(state)
+        skipped, ticket = review_calls(calls, toolbox)
+        if ticket and not state["decisions"][ticket.id]:
+            skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
+
+        tools_used, created = list(state["tools_used"]), list(state["created_tickets"])
+        results = []
+        for call in calls:
+            result = skipped.get(call.id)
+            if result is None:
+                if call.name not in tools_used:
+                    tools_used.append(call.name)  # cuenta como usada aunque falle
+                started = time.monotonic()
+                try:
+                    result = await toolbox.execute(
+                        call, idempotency_key=f"{state['thread_id']}:{call.id}",
+                        approved=state["decisions"].get(call.id, False),
+                    )
+                except Exception as e:  # el detalle va al log, nunca a la respuesta
+                    logger.error("%s: falló %s: %s: %s", state["domain"], call.name, type(e).__name__, e)
+                    result = ToolResult("", "fatal")
+                finally:
+                    budget.add(0.0, time.monotonic() - started, steps=0)
+                if result.ticket_id:
+                    created.append(result.ticket_id)
+                if result.status == "fatal":  # el modelo no lo puede corregir: no se ejecuta el resto
+                    if result.content:
+                        logger.error("%s: falló %s: %s", state["domain"], call.name, result.content)
+                    done = {
+                        "tools_used": tools_used, "created_tickets": created,
+                        "unconfirmed_ticket": call.name in SENSITIVE_TOOLS,
+                    }
+                    return done | _stop({**state, **done}, budget, "error")
+            results.append(tool_result_block(call, result))
+        return {
+            "budget": budget.to_dict(), "tools_used": tools_used, "created_tickets": created,
+            # Todos los resultados del turno vuelven juntos, en un solo mensaje.
+            "messages": [{"role": "user", "content": results}],
+        }
+
+    def after_tools(state: SpecialistState) -> Literal["model", "__end__"]:
+        return END if state.get("stop_reason") else "model"
+
+    graph = StateGraph(SpecialistState)
+    for node in (start, model, confirm, tools):
+        graph.add_node(node.__name__, node)
+    graph.add_edge(START, "start")
+    graph.add_edge("start", "model")
+    graph.add_conditional_edges("model", after_model)
+    graph.add_edge("confirm", "tools")
+    graph.add_conditional_edges("tools", after_tools)
+    return graph.compile(checkpointer=checkpointer, name="specialist")

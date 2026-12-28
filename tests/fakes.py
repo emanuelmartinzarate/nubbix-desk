@@ -10,6 +10,7 @@ import itertools
 from collections.abc import Callable
 
 from desk.llm import FatalLLMError, LLMResponse, ToolCall
+from desk.result import stop_answer
 
 _ids = itertools.count(1)
 
@@ -100,6 +101,17 @@ class Scenario:
     approve: bool | None = None  # lo que contesta el empleado; None: no se le tiene que preguntar
     confirmations: int = 0  # cuántas veces se le pregunta
     tickets: int = 0  # cuántos tickets quedan creados
+
+    def expected(self) -> dict:
+        """El resultado que tienen que dar los dos agentes."""
+        if self.stop_reason == "respuesta":
+            answer = self.script()[-1].text
+        else:
+            answer = stop_answer(self.stop_reason, [TICKET["ticket_id"]] * self.tickets)
+        return {
+            "stop_reason": self.stop_reason, "answer": answer, "steps": self.steps,
+            "tools_used": list(self.tools_used), "confirmations": self.confirmations, "tickets": self.tickets,
+        }
 
 
 SCENARIOS = {

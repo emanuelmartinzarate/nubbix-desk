@@ -20,12 +20,13 @@ from desk.budget import Budget, BudgetExceeded, Limits
 from desk.config import ConfigError, load_settings
 from desk.deps import Deps, open_deps
 from desk.inputs import validate_input
-from desk.llm import FatalLLMError, ToolCall, TransientLLMError, call_llm
+from desk.llm import FatalLLMError, TransientLLMError, call_llm
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
-from desk.result import ONE_TICKET_PER_TURN, TICKET_REJECTED, DeskResult, stop_answer
-from desk.tools import SENSITIVE_TOOLS, Toolbox, ToolResult, call_key, toolbox_for
+from desk.result import TICKET_REJECTED, DeskResult, stop_answer
+from desk.tools import SENSITIVE_TOOLS, ToolResult, toolbox_for
+from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
 from mcp_server.validation import InvalidInput
 
 PROMPT_VERSION = "single_agent_v1"
@@ -34,26 +35,6 @@ logger = logging.getLogger("nubbix.agent")
 
 # Recibe {"category", "description"} y devuelve si el empleado aprueba crear el ticket.
 Confirm = Callable[[dict], Awaitable[bool]]
-
-
-async def _review_calls(calls: list[ToolCall], toolbox: Toolbox, confirm: Confirm) -> dict[str, ToolResult]:
-    """Las llamadas del turno que no se van a ejecutar, con el resultado que recibe el modelo.
-
-    No ejecuta nada: primero se rechaza lo inválido y se pide la confirmación. La espera de la persona
-    queda fuera del presupuesto de tiempo.
-    """
-    skipped: dict[str, ToolResult] = {}
-    ticket_seen = False
-    for call in calls:
-        if rejection := toolbox.precheck(call):
-            skipped[call.id] = rejection
-        elif call.name in SENSITIVE_TOOLS:
-            if ticket_seen:
-                skipped[call.id] = ToolResult(ONE_TICKET_PER_TURN, "correctable")
-            elif not await confirm(toolbox.clean_arguments(call)):
-                skipped[call.id] = ToolResult(TICKET_REJECTED, "ok")
-            ticket_seen = True
-    return skipped
 
 
 async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Confirm) -> DeskResult:
@@ -102,17 +83,16 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
             break
 
         # Corte 5: llamada repetida (también dentro del mismo turno). No se ejecuta nada del turno.
-        keys = [call_key(call) for call in response.tool_calls]
-        if len(set(keys)) < len(keys) or seen_calls.intersection(keys):
+        if has_repeated_call(response.tool_calls, seen_calls):
             stop_reason = "llamada_repetida"
             break
 
-        skipped = await _review_calls(response.tool_calls, toolbox, confirm)
-        # Un pedido que quedó afuera por "Un ticket por vez" no corrió: pedirlo de nuevo no es repetir.
-        seen_calls.update(
-            key for call, key in zip(response.tool_calls, keys)
-            if call.id not in skipped or skipped[call.id].content != ONE_TICKET_PER_TURN
-        )
+        # Primero se rechaza lo inválido y se pide la confirmación; recién después se ejecuta algo. La
+        # espera de la persona queda fuera del presupuesto de tiempo.
+        skipped, ticket = review_calls(response.tool_calls, toolbox)
+        if ticket and not await confirm(toolbox.clean_arguments(ticket)):
+            skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
+        seen_calls.update(seen_keys(response.tool_calls, skipped))
         results, failed = [], False
         for call in response.tool_calls:
             result = skipped.get(call.id)
@@ -138,10 +118,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
                     logger.error("falló %s: %s", call.name, result.content)
                     failed, unconfirmed_ticket = True, call.name in SENSITIVE_TOOLS
                     break
-            results.append({
-                "type": "tool_result", "tool_use_id": call.id, "content": result.content,
-                "is_error": result.status == "correctable",
-            })
+            results.append(tool_result_block(call, result))
         if failed:
             stop_reason = "error"
             break

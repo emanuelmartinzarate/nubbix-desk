@@ -54,16 +54,11 @@ async def test_escenarios(name, deps_with):
     confirm = never if scenario.approve is None else answering(scenario.approve, asked)
     deps = deps_with(scenario.script())
     r = await run(deps, confirm)
-    assert (r.stop_reason, r.steps, tuple(r.tools_used)) == (
-        scenario.stop_reason, scenario.steps, scenario.tools_used,
-    )
-    if r.stop_reason == "respuesta":
-        assert r.answer == scenario.script()[-1].text
-    else:
-        created_ids = [TICKET["ticket_id"]] * scenario.tickets
-        assert r.answer == stop_answer(r.stop_reason, created_ids)
     created = [name for name, _ in deps.tickets.calls if name == "create_ticket"]
-    assert (len(asked), len(created)) == (scenario.confirmations, scenario.tickets)
+    assert scenario.expected() == {
+        "stop_reason": r.stop_reason, "answer": r.answer, "steps": r.steps, "tools_used": r.tools_used,
+        "confirmations": len(asked), "tickets": len(created),
+    }
 
 
 def test_hay_mensaje_para_cada_corte():
