@@ -128,6 +128,13 @@ class Toolbox:
         """
         return self._check_permission(call) or self._check_call(call)[1]
 
+    def clean_arguments(self, call: ToolCall) -> dict:
+        """Los argumentos tal como los va a usar `execute`: lo que hay que mostrar al confirmar.
+
+        Solo para llamadas que pasaron `precheck`.
+        """
+        return self._check_call(call)[0]
+
     def _check_permission(self, call: ToolCall) -> ToolResult | None:
         if call.name in self._definitions:
             return None
@@ -141,6 +148,8 @@ class Toolbox:
         """Los argumentos limpios de una herramienta permitida y, si no sirven, el rechazo."""
         arguments, problem = _check_arguments(call.arguments, self._definitions[call.name]["input_schema"])
         if not problem and call.name == "create_ticket":
+            # El server la guarda sin espacios de los bordes.
+            arguments["description"] = arguments["description"].strip()
             try:
                 validate_create(self._user_email, arguments["category"], arguments["description"])
             except InvalidInput as e:

@@ -50,7 +50,8 @@ def tool_results(deps, request: int = -1) -> list[dict]:
 @pytest.mark.parametrize("name", SCENARIOS)
 async def test_escenarios(name, deps_with):
     scenario = SCENARIOS[name]
-    confirm = never if scenario.approve is None else answering(scenario.approve)
+    asked = []
+    confirm = never if scenario.approve is None else answering(scenario.approve, asked)
     deps = deps_with(scenario.script())
     r = await run(deps, confirm)
     assert (r.stop_reason, r.steps, tuple(r.tools_used)) == (
@@ -59,10 +60,10 @@ async def test_escenarios(name, deps_with):
     if r.stop_reason == "respuesta":
         assert r.answer == scenario.script()[-1].text
     else:
-        created_ids = [TICKET["ticket_id"]] if scenario.approve else []
+        created_ids = [TICKET["ticket_id"]] * scenario.tickets
         assert r.answer == stop_answer(r.stop_reason, created_ids)
     created = [name for name, _ in deps.tickets.calls if name == "create_ticket"]
-    assert len(created) == (1 if scenario.approve else 0)
+    assert (len(asked), len(created)) == (scenario.confirmations, scenario.tickets)
 
 
 def test_hay_mensaje_para_cada_corte():
@@ -157,6 +158,7 @@ async def test_falla_de_la_busqueda_es_error_sin_detalles(deps_with, caplog):
     r = await run(deps)
     assert (r.stop_reason, r.answer) == ("error", STOP_MESSAGES["error"])
     assert "detalle interno" in caplog.text
+    assert r.tools_used == ["search_docs"]
 
 
 async def test_herramienta_fatal_corta(deps_with):
@@ -252,15 +254,48 @@ async def test_el_corte_nombra_el_ticket_aunque_falle_otra_herramienta_del_turno
     assert r.answer == stop_answer("error", ["TICK-A1B2C3"])
 
 
+async def test_un_alta_rechazada_por_el_server_no_se_anuncia(deps_with):
+    tickets = FakeTickets()
+    tickets.reply = {"ok": False, "error": {"code": "INVALID_INPUT", "message": "No va."}}
+    r = await run(deps_with([create()], tickets=tickets, max_steps=1), answering(True))
+    assert r.answer == STOP_MESSAGES["max_pasos"]
+
+
+UNCONFIRMED = (
+    " No pude confirmar si el ticket quedó creado: verificalo en #it-help antes de pedirlo de nuevo."
+)
+
+
 @pytest.mark.parametrize("reply", [
+    ToolBackendError("timeout"),
+    RuntimeError("inesperado"),
     {"ok": False, "error": {"code": "INTERNAL", "message": "No se pudo."}},
-    {"ok": False, "error": {"code": "INVALID_INPUT", "message": "No va."}},
-])
-async def test_un_alta_fallida_no_se_anuncia(reply, deps_with):
+], ids=["server", "excepcion", "internal"])
+async def test_un_alta_sin_confirmar_se_avisa(reply, deps_with):
     tickets = FakeTickets()
     tickets.reply = reply
-    r = await run(deps_with([create()], tickets=tickets, max_steps=1), answering(True))
-    assert r.answer == STOP_MESSAGES[r.stop_reason]
+    r = await run(deps_with([create()], tickets=tickets), answering(True))
+    assert (r.stop_reason, r.tools_used) == ("error", ["create_ticket"])
+    assert r.answer == STOP_MESSAGES["error"] + UNCONFIRMED
+
+
+async def test_la_confirmacion_muestra_lo_que_se_va_a_guardar(deps_with):
+    seen = []
+    deps = deps_with([create(description=f"  {DESC} \udcff\n"), text("Creado")])
+    await run(deps, answering(True, seen))
+    assert seen == [{"category": "IT", "description": f"{DESC} ?"}]
+    assert deps.tickets.calls[0][1]["description"] == seen[0]["description"]
+
+
+async def test_un_duplicado_identico_del_mismo_turno_corta(deps_with):
+    r = await run(deps_with([turn(create(), create())]))  # `never`: no se llega a preguntar
+    assert r.stop_reason == "llamada_repetida"
+
+
+# El resto de las entradas de `seen_calls` no cambia: repetir un rechazo del empleado sigue cortando.
+async def test_reintentar_un_ticket_rechazado_por_el_empleado_corta(deps_with):
+    r = await run(deps_with([create(), create()]), answering(False))
+    assert r.stop_reason == "llamada_repetida"
 
 
 async def test_consultar_un_ticket_no_cuenta_como_creado(deps_with):
@@ -272,6 +307,10 @@ def test_stop_answer():
     assert stop_answer("max_costo", []) == STOP_MESSAGES["max_costo"]
     assert stop_answer("error", ["TICK-AAAAAA", "TICK-BBBBBB"]) == (
         f"{STOP_MESSAGES['error']} Los tickets TICK-AAAAAA y TICK-BBBBBB sí quedaron creados."
+    )
+    assert stop_answer("error", [], unconfirmed_ticket=True) == STOP_MESSAGES["error"] + UNCONFIRMED
+    assert stop_answer("error", ["TICK-AAAAAA"], unconfirmed_ticket=True) == (
+        stop_answer("error", ["TICK-AAAAAA"]) + UNCONFIRMED
     )
 
 

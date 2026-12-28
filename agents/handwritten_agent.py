@@ -50,7 +50,7 @@ async def _review_calls(calls: list[ToolCall], toolbox: Toolbox, confirm: Confir
         elif call.name in SENSITIVE_TOOLS:
             if ticket_seen:
                 skipped[call.id] = ToolResult(ONE_TICKET_PER_TURN, "correctable")
-            elif not await confirm({key: call.arguments[key] for key in ("category", "description")}):
+            elif not await confirm(toolbox.clean_arguments(call)):
                 skipped[call.id] = ToolResult(TICKET_REJECTED, "ok")
             ticket_seen = True
     return skipped
@@ -69,6 +69,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
     seen_calls: set[str] = set()
     tools_used: list[str] = []
     created_tickets: list[str] = []
+    unconfirmed_ticket = False  # un alta que falló sin saberse si se guardó
     answer = None
 
     while True:
@@ -105,13 +106,19 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
         if len(set(keys)) < len(keys) or seen_calls.intersection(keys):
             stop_reason = "llamada_repetida"
             break
-        seen_calls.update(keys)
 
         skipped = await _review_calls(response.tool_calls, toolbox, confirm)
+        # Un pedido que quedó afuera por "Un ticket por vez" no corrió: pedirlo de nuevo no es repetir.
+        seen_calls.update(
+            key for call, key in zip(response.tool_calls, keys)
+            if call.id not in skipped or skipped[call.id].content != ONE_TICKET_PER_TURN
+        )
         results, failed = [], False
         for call in response.tool_calls:
             result = skipped.get(call.id)
             if result is None:
+                if call.name not in tools_used:
+                    tools_used.append(call.name)  # cuenta como usada aunque falle
                 start = time.monotonic()
                 try:
                     result = await toolbox.execute(
@@ -120,18 +127,16 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
                     )
                 except Exception as e:  # el detalle va al log, nunca a la respuesta
                     logger.error("falló %s: %s: %s", call.name, type(e).__name__, e)
-                    failed = True
+                    failed, unconfirmed_ticket = True, call.name in SENSITIVE_TOOLS
                     break
                 finally:
                     budget.add(0.0, time.monotonic() - start, steps=0)
-                if call.name not in tools_used:
-                    tools_used.append(call.name)
                 if result.ticket_id:
                     created_tickets.append(result.ticket_id)
                 # Corte 6: error de herramienta que el modelo no puede corregir.
                 if result.status == "fatal":
                     logger.error("falló %s: %s", call.name, result.content)
-                    failed = True
+                    failed, unconfirmed_ticket = True, call.name in SENSITIVE_TOOLS
                     break
             results.append({
                 "type": "tool_result", "tool_use_id": call.id, "content": result.content,
@@ -146,7 +151,9 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
 
     return DeskResult(
         query=query, route=None,
-        answer=answer if stop_reason == "respuesta" else stop_answer(stop_reason, created_tickets),
+        answer=answer if stop_reason == "respuesta" else stop_answer(
+            stop_reason, created_tickets, unconfirmed_ticket=unconfirmed_ticket
+        ),
         tools_used=tools_used, steps=budget.steps, stop_reason=stop_reason,
         cost_usd=round(budget.cost_usd, 8), trace_id=None, thread_id=thread_id,
     )

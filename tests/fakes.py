@@ -96,6 +96,8 @@ class Scenario:
     steps: int
     tools_used: tuple[str, ...] = ()
     approve: bool | None = None  # lo que contesta el empleado; None: no se le tiene que preguntar
+    confirmations: int = 0  # cuántas veces se le pregunta
+    tickets: int = 0  # cuántos tickets quedan creados
 
 
 SCENARIOS = {
@@ -125,14 +127,19 @@ SCENARIOS = {
     ),
     "ticket_aprobado": Scenario(
         lambda: [create(), text("Creé el ticket TICK-A1B2C3.")],
-        "respuesta", 2, ("create_ticket",), approve=True,
+        "respuesta", 2, ("create_ticket",), approve=True, confirmations=1, tickets=1,
     ),
     "ticket_rechazado": Scenario(
-        lambda: [create(), text("No creé el ticket.")], "respuesta", 2, approve=False,
+        lambda: [create(), text("No creé el ticket.")], "respuesta", 2, approve=False, confirmations=1,
     ),
     # El corte llega después de crear: el mensaje fijo tiene que nombrar el ticket.
     "ticket_creado_y_falla_el_llm": Scenario(
-        lambda: [create(), FatalLLMError("clave inválida")], "error", 1, ("create_ticket",), approve=True,
+        lambda: [create(), FatalLLMError("clave inválida")], "error", 1, ("create_ticket",), approve=True, confirmations=1, tickets=1,
+    ),
+    # El que se rechazó por "Un ticket por vez" no corrió: pedirlo de nuevo no es repetir.
+    "segundo_ticket_reintentado": Scenario(
+        lambda: [turn(create(), create(category="HR")), create(category="HR"), text("Creé los dos.")],
+        "respuesta", 3, ("create_ticket",), approve=True, confirmations=2, tickets=2,
     ),
     "ticket_sin_descripcion": Scenario(
         lambda: [create(description=""), text("¿Cuál es el problema?")], "respuesta", 2,
