@@ -1,5 +1,6 @@
 """Configuración de Nubbix Desk, cargada desde .env y variables de entorno."""
 
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,14 +52,21 @@ def _str(name: str, default: str | None) -> str | None:
     return value or default
 
 
-def _num(name: str, default, cast):
+def _num(name: str, default, cast, allow_zero: bool = False):
+    """Número finito y positivo (o cero, si `allow_zero`)."""
     raw = _str(name, None)
     if raw is None:
         return default
     try:
-        return cast(raw)
+        value = cast(raw)
     except ValueError as e:
         raise ConfigError(f"{name} debe ser numérico, se recibió {raw!r}") from e
+    # nan no es comparable y dejaría sin efecto los límites de gasto y tiempo.
+    in_range = value >= 0 if allow_zero else value > 0
+    if not in_range or value == math.inf:
+        bound = "mayor o igual a 0" if allow_zero else "mayor que 0"
+        raise ConfigError(f"{name} debe ser un número finito {bound}, se recibió {raw!r}")
+    return value
 
 
 def load_settings(env_file: str | None = ".env") -> Settings:
@@ -77,7 +85,7 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         specialist_model=_str("SPECIALIST_MODEL", "claude-haiku-5-5"),
         judge_model=_str("JUDGE_MODEL", "gpt-6-luna"),
         max_tokens=_num("MAX_TOKENS", 800, int),
-        api_max_retries=_num("API_MAX_RETRIES", 3, int),
+        api_max_retries=_num("API_MAX_RETRIES", 3, int, allow_zero=True),
         request_timeout_s=_num("REQUEST_TIMEOUT_S", 30.0, float),
         max_steps=_num("MAX_STEPS", 12, int),
         max_cost_usd=_num("MAX_COST_USD", 0.02, float),

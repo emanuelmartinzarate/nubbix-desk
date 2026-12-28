@@ -16,7 +16,12 @@ packages = ["desk", "desk.rag", "ingest"]
 [tool.setuptools.package-dir]
 desk = "src/desk"
 
+[tool.setuptools.package-data]
+desk = ["pricing.yaml"]
+
 [tool.pytest.ini_options]
+# Los tests lentos quedan afuera por defecto (sin red ni descargas); `pytest -m slow` los corre.
+addopts = "-m 'not slow'"
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"

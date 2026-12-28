@@ -67,3 +67,23 @@ def test_env_example_documenta_todos_los_campos_con_su_default():
         default = getattr(defaults, name.lower())
         raw = values[name]
         assert (raw == "") if default is None else (type(default)(raw) == default), name
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("MAX_COST_USD", "nan"), ("MAX_COST_USD", "inf"), ("MAX_SECONDS", "-inf"), ("REQUEST_TIMEOUT_S", "0"),
+        ("EVAL_MAX_COST_USD", "-0.5"), ("TOP_K", "-1"), ("TOP_K", "0"), ("RRF_K", "0"),
+        ("HEADERS_MAX_CHARS", "0"), ("MAX_TOKENS", "0"), ("MAX_STEPS", "0"), ("MAX_QUERY_CHARS", "-1"),
+        ("EVAL_CONCURRENCY", "0"), ("API_MAX_RETRIES", "-1"),
+    ],
+)
+def test_numero_fuera_de_rango_raises_config_error(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError, match=name):
+        load_settings(env_file=None)
+
+
+def test_cero_reintentos_es_valido(monkeypatch):
+    monkeypatch.setenv("API_MAX_RETRIES", "0")
+    assert load_settings(env_file=None).api_max_retries == 0

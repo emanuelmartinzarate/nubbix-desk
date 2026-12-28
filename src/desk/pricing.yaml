@@ -1,0 +1,21 @@
+# Precios por millón de tokens (USD), tarifa estándar pagada.
+# Costo de un request = (input_tokens * input + output_tokens * output) / 1_000_000
+models:
+  claude-haiku-5-5:
+    provider: anthropic
+    input_usd_per_mtok: 0.10   # prompts <= 100K tokens
+    output_usd_per_mtok: 0.50
+    source_url: https://platform.claude.com/docs/en/about-claude/pricing
+    retrieved: "2026-11-28"
+  claude-sonnet-5-5:
+    provider: anthropic
+    input_usd_per_mtok: 2.00
+    output_usd_per_mtok: 10.00
+    source_url: https://platform.claude.com/docs/en/about-claude/pricing
+    retrieved: "2026-11-28"
+  gpt-6-luna:
+    provider: openai
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    source_url: https://developers.openai.com/api/docs/pricing
+    retrieved: "2026-11-28"

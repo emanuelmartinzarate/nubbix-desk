@@ -64,3 +64,8 @@ def index_dir(tmp_path, headers_chunks, embedder):
 @pytest.fixture
 def index(index_dir, embedder):
     return open_index(index_dir, embedder.model)
+
+
+@pytest.fixture
+def settings():
+    return load_settings(env_file=None)

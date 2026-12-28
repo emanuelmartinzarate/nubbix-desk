@@ -1,0 +1,155 @@
+"""Cliente LLM con herramientas. `call_llm` es la única puerta al LLM: presupuesto y reintentos."""
+
+import asyncio
+import random
+import time
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+import anthropic
+
+from desk.budget import Budget, BudgetExceeded
+from desk.config import Settings
+from desk.pricing import estimate_cost, load_pricing_table
+
+_BASE_DELAY_S = 1.0
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict
+
+
+@dataclass(frozen=True)
+class LLMResponse:
+    text: str
+    tool_calls: list[ToolCall]
+    content: list[dict]  # bloques para reenviar como turno assistant
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    latency_s: float
+    model: str
+    truncated: bool
+
+
+class LLMClient(Protocol):
+    async def complete(
+        self, *, model: str, system: str, messages: list[dict], tools: list[dict] | None = None,
+        json_schema: dict | None = None, max_tokens: int, timeout_s: float,
+    ) -> LLMResponse: ...
+
+
+class TransientLLMError(Exception):
+    """Error recuperable (429, 5xx, timeout, red): se reintenta con backoff."""
+
+
+class FatalLLMError(Exception):
+    """Error no recuperable (auth, request inválido, rechazo del modelo): falla rápido."""
+
+
+class AnthropicClient:
+    def __init__(self, api_key: str | None, client: Any | None = None):
+        if client is None and not api_key:
+            raise FatalLLMError("falta ANTHROPIC_API_KEY (definila en .env)")
+        # max_retries=0: los reintentos los maneja call_llm, que además los cobra al presupuesto.
+        self._client = client or anthropic.AsyncAnthropic(api_key=api_key, max_retries=0)
+
+    async def complete(
+        self, *, model: str, system: str, messages: list[dict], tools: list[dict] | None = None,
+        json_schema: dict | None = None, max_tokens: int, timeout_s: float,
+    ) -> LLMResponse:
+        # Se valida antes de llamar: sin precio no se puede controlar el costo.
+        if model not in load_pricing_table():
+            raise FatalLLMError(f"modelo sin precio en pricing.yaml: {model}")
+
+        # Sin temperature/top_p/top_k (la API los rechaza); sin thinking y effort bajo para
+        # controlar costo y latencia.
+        output_config: dict = {"effort": "low"}
+        if json_schema:
+            output_config["format"] = {"type": "json_schema", "schema": json_schema}
+        request: dict = {
+            "model": model, "max_tokens": max_tokens, "system": system, "messages": messages,
+            "thinking": {"type": "disabled"}, "output_config": output_config, "timeout": timeout_s,
+        }
+        if tools:
+            request["tools"] = tools
+
+        start = time.perf_counter()
+        try:
+            response = await self._client.messages.create(**request)
+        except anthropic.APIConnectionError as e:  # incluye APITimeoutError
+            raise TransientLLMError(f"anthropic: {e.__class__.__name__}") from e
+        except anthropic.APIStatusError as e:
+            error = TransientLLMError if e.status_code == 429 or e.status_code >= 500 else FatalLLMError
+            raise error(f"anthropic {e.status_code}: {e.message}") from e
+        latency = time.perf_counter() - start
+
+        if response.stop_reason == "refusal":
+            raise FatalLLMError("anthropic: el modelo rechazó la solicitud (refusal)")
+
+        texts, tool_calls, content = [], [], []
+        for block in response.content:
+            if block.type == "text" and block.text:  # la API rechaza reenviar bloques de texto vacíos
+                texts.append(block.text)
+                content.append({"type": "text", "text": block.text})
+            elif block.type == "tool_use":
+                tool_calls.append(ToolCall(block.id, block.name, block.input))
+                content.append({"type": "tool_use", "id": block.id, "name": block.name, "input": block.input})
+
+        usage = response.usage
+        return LLMResponse(
+            text="".join(texts),
+            tool_calls=tool_calls,
+            content=content,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cost_usd=estimate_cost(model, usage.input_tokens, usage.output_tokens),
+            latency_s=round(latency, 4),
+            model=model,
+            truncated=response.stop_reason in ("max_tokens", "model_context_window_exceeded"),
+        )
+
+
+async def call_llm(
+    client: LLMClient, budget: Budget, settings: Settings, *, model: str, system: str,
+    messages: list[dict], tools: list[dict] | None = None, json_schema: dict | None = None,
+    sleep=asyncio.sleep,
+) -> LLMResponse:
+    """Llama al LLM dentro del presupuesto, reintentando los errores transitorios.
+
+    Cobra el tiempo de todos los intentos y esperas; solo una respuesta suma paso y costo.
+    """
+    budget.check()
+    spent_s = cost_usd = 0.0
+    steps = 0
+    try:
+        for attempt in range(settings.api_max_retries + 1):
+            start = time.monotonic()
+            try:
+                response = await client.complete(
+                    model=model, system=system, messages=messages, tools=tools, json_schema=json_schema,
+                    max_tokens=settings.max_tokens,
+                    timeout_s=min(settings.request_timeout_s, budget.remaining_s - spent_s),
+                )
+            except TransientLLMError:
+                spent_s += time.monotonic() - start
+                if attempt == settings.api_max_retries:
+                    raise
+                delay = _BASE_DELAY_S * 2**attempt + random.uniform(0, _BASE_DELAY_S)
+                remaining = max(0.0, budget.remaining_s - spent_s)
+                await sleep(min(delay, remaining))
+                spent_s += min(delay, remaining)
+                if delay >= remaining:
+                    raise BudgetExceeded("max_tiempo")
+            except BaseException:
+                spent_s += time.monotonic() - start
+                raise
+            else:
+                spent_s += time.monotonic() - start
+                cost_usd, steps = response.cost_usd, 1
+                return response
+    finally:
+        budget.add(cost_usd, spent_s, steps)

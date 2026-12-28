@@ -42,3 +42,4 @@ Diseño completo: [`superpowers/specs/2026-12-28-nubbix-desk-design.md`](superpo
 | 2026-12-28 | Repositorio | `nubbix-desk`, público desde el inicio, commits chicos a `main` | Usuario |
 | 2026-12-28 | Registrar el uso de IA | Este archivo, desde el primer día | Claude, aprobado |
 | 2026-12-28 | Planificar los días | Calendario del diseño (§12); si hay atraso se recorta primero el paralelo | Claude, aprobado |
+| 2026-12-28 | Cliente LLM y presupuesto | `call_llm` como única puerta al LLM; Haiku 5.5 sin thinking y con effort bajo (verificado en la documentación); `API_MAX_RETRIES` cuenta reintentos, sin el primer intento; los números de configuración fuera de rango se rechazan | Claude, aprobado |
