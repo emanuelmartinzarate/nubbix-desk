@@ -9,9 +9,9 @@ description = "Mesa de ayuda multi-agente de Nubbix: especialistas de HR, IT y F
 requires-python = ">=3.12"
 
 # Lista explícita (no `find`): así `python src/main.py` y `pytest` resuelven los mismos paquetes.
-# agents, mcp_server y evals se agregan cuando se creen.
+# agents y evals se agregan cuando se creen.
 [tool.setuptools]
-packages = ["desk", "desk.rag", "ingest"]
+packages = ["desk", "desk.rag", "ingest", "mcp_server"]
 
 [tool.setuptools.package-dir]
 desk = "src/desk"
