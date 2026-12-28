@@ -3,6 +3,7 @@
 **Estado: revisado por el usuario el 2026-12-28.** La revisión fue en conversación con Claude, que mostró por tandas la consulta, la ruta y la respuesta esperada. Se vieron 40 de 40.
 
 - **Lo que objetó el usuario:** q10 y q38 (se reemplazó la consulta), q28 y q31 (la respuesta decía solo el estado del ticket).
+- **Lo que marcó mal y después confirmó sin cambios:** q30 y una de q39/q40 (las preguntó Claude juntas).
 - **Lo que propuso Claude y el usuario aceptó:** respuestas más cortas o más precisas en q06, q13, q14, q15, q26, q27 y q32.
 - **Redacción de q28 y q31:** las respuestas nuevas las escribió Claude a partir del pedido del usuario: contar en qué se avanzó o qué falta.
 
