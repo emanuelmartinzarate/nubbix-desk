@@ -106,6 +106,8 @@ Valida email, categoría (`IT`, `HR`, `Finance`), largo de la descripción y for
 
 **Cambios al esquema [P]:** `created_at`, y `idempotency_key` único para que reanudar dos veces no duplique un ticket.
 
+**Última novedad [U], agregado el 2026-12-28 al revisar el dataset:** `last_update` y `last_update_at`, opcionales. Consultar un ticket informa en qué se avanzó o qué falta, no solo el estado. Ninguna herramienta los escribe: los cargaría el equipo de IT.
+
 ### 5.6 Confirmación humana
 - El grafo se interrumpe en un nodo previo a la creación y guarda el checkpoint en SQLite.
 - Con terminal: muestra categoría y descripción, y pregunta s/n. Sin terminal: devuelve `pendiente_confirmacion` con un `thread_id`, que se retoma con `--resume <id> --approve` o `--reject`. **[U]**
@@ -161,7 +163,7 @@ El JSON de la consigna: `query`, `route`, `answer`, `tools_used`, `steps`, `stop
 | Cruce de dominios | 5 | dos o más |
 | Fuera de alcance | 4 | `[]` |
 
-Campos: `id`, `query`, `type`, `expected_route`, `requires_ticket_action`, `expected_tools`, `expected_answer`, `confirm`. Claude propone los casos y **el usuario revisa las 40 etiquetas el 30/12** **[U]**. Cada caso corre con una base de tickets temporal con datos conocidos.
+Campos: `id`, `query`, `type`, `expected_route`, `requires_ticket_action`, `expected_tools`, `expected_answer`, `confirm`, `expected_category` (categoría con la que debe guardarse el ticket aprobado **[U]**). Claude propone los casos y **el usuario revisa las 40 etiquetas el 30/12** **[U]**. Cada caso corre con una base de tickets temporal con datos conocidos.
 
 **Métricas**
 - **Routing accuracy:** coincidencia exacta del conjunto de dominios, total y por tipo.
