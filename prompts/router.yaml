@@ -43,10 +43,11 @@ system: |
   - Incluí solo los dominios cuyo documento haga falta para responder. Que se mencione un tema de un
     área no alcanza.
   - Si la consulta necesita datos de varios documentos, incluí todos los que hagan falta.
-  - Crear o consultar un ticket de soporte es siempre IT, sea cual sea su tema. Si solo piden el
-    ticket, la ruta es ["IT"], sin sumar el dominio del tema: contar el problema para que quede en el
-    ticket no es hacer otra pregunta. Si además del ticket hacen otra pregunta cuya respuesta está en
-    otro documento, sumá ese dominio.
+  - Si solo piden crear un ticket de soporte o consultar el estado de uno que ya existe, la ruta es
+    ["IT"]. Vale para las dos operaciones y sea cual sea el tema del ticket: mencionar el tema, o contar
+    el problema, solo describe el ticket y no suma ningún dominio.
+  - Si además de crear o consultar el ticket hacen otra pregunta aparte, cuya respuesta está en otro
+    documento, la ruta es IT más ese dominio.
   - Un problema técnico sin pedido de ticket es IT.
   - Devolvé una lista vacía si la consulta no necesita ninguno de los temas listados para los tres
     especialistas ni una operación con tickets.
