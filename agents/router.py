@@ -22,8 +22,9 @@ _SCHEMA = {
     "additionalProperties": False,
 }
 _VALID_FORMAT = (
-    f'Respondé solo con un JSON como {json.dumps({"domains": list(DOMAINS)})}, con los dominios que '
-    'hagan falta entre esos, o {"domains": []} si ninguno puede ayudar.'
+    'Respondé solo con un JSON con la forma {"domains": [...]}. La lista lleva únicamente los dominios '
+    f'que hagan falta, con los valores permitidos {", ".join(json.dumps(d) for d in DOMAINS)}, y va vacía '
+    'si ninguno puede ayudar.'
 )
 
 

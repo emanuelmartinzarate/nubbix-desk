@@ -75,7 +75,10 @@ async def test_reintento_devuelve_lo_invalido_y_explica_el_error(deps_with, budg
     assert second["messages"][:2] == [*first["messages"], {"role": "assistant", "content": bad}]
     correction = second["messages"][2]
     assert correction["role"] == "user"
-    assert "Legal" in correction["content"] and json.dumps({"domains": list(DOMAINS)}) in correction["content"]
+    assert "Legal" in correction["content"] and '{"domains": [...]}' in correction["content"]
+    assert all(f'"{domain}"' in correction["content"] for domain in DOMAINS)
+    # Sin una lista completa de ejemplo, que el modelo podría copiar tal cual.
+    assert json.dumps({"domains": list(DOMAINS)}) not in correction["content"]
     assert second["json_schema"] == first["json_schema"]
     assert budget.steps == 2
 
