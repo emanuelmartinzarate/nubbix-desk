@@ -106,7 +106,7 @@ Valida email, categoría (`IT`, `HR`, `Finance`), largo de la descripción y for
 
 **Cambios al esquema [P]:** `created_at`, y `idempotency_key` único para que reanudar dos veces no duplique un ticket.
 
-**Última novedad [U], agregado el 2026-12-28 al revisar el dataset:** `last_update` y `last_update_at`, opcionales. Consultar un ticket informa en qué se avanzó o qué falta, no solo el estado. Ninguna herramienta los escribe: los cargaría el equipo de IT.
+**Última novedad [U], agregado el 2026-12-28 al revisar el dataset:** `last_update` y `last_update_at`, opcionales. Consultar un ticket informa en qué se avanzó o qué falta, no solo el estado. **[P]** Ninguna herramienta los escribe: los cargaría el equipo de IT.
 
 ### 5.6 Confirmación humana
 - El grafo se interrumpe en un nodo previo a la creación y guarda el checkpoint en SQLite.
