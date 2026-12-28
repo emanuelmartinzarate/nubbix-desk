@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nubbix-desk"
+version = "0.1.0"
+description = "Mesa de ayuda multi-agente de Nubbix: especialistas de HR, IT y Finance con RAG y tickets"
+requires-python = ">=3.12"
+
+# Lista explícita (no `find`): así `python src/main.py` y `pytest` resuelven los mismos paquetes.
+# agents, mcp_server y evals se agregan cuando se creen.
+[tool.setuptools]
+packages = ["desk", "desk.rag", "ingest"]
+
+[tool.setuptools.package-dir]
+desk = "src/desk"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["slow: descarga o usa el modelo de embeddings local"]

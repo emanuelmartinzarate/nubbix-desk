@@ -1,0 +1,44 @@
+# Registro de uso de IA
+
+Qué se le pidió a la IA (Claude Code), qué se decidió y quién lo decidió. Se actualiza al cerrar cada tarea.
+
+**Quién decidió:** «Usuario» = lo eligió el usuario (marca [U] del diseño). «Claude, aprobado» = propuesta de
+Claude que el usuario aprobó junto con el diseño (marca [P]).
+
+Diseño completo: [`superpowers/specs/2026-12-28-nubbix-desk-design.md`](superpowers/specs/2026-12-28-nubbix-desk-design.md).
+
+| Fecha | Pedido | Decisión | Quién decidió |
+|---|---|---|---|
+| 2026-12-28 | Definir el alcance | Todo lo obligatorio, más confirmación humana antes de crear un ticket (bonus) y especialistas en paralelo con merge (extra credit) | Usuario |
+| 2026-12-28 | Elegir cómo rutear | LLM con salida estructurada validada, en vez de reglas + LLM o embeddings | Usuario |
+| 2026-12-28 | Elegir la forma del especialista | Subgrafo propio modelo ↔ herramientas, en vez de un agente prearmado o un pipeline fijo | Usuario |
+| 2026-12-28 | Reusar el RAG de M2 | Copiarlo al repo, con un solo índice y filtro por dominio | Usuario |
+| 2026-12-28 | Elegir modelos | Claude Haiku 5.5 para router y especialistas, configurable por rol | Usuario |
+| 2026-12-28 | Elegir transporte del server MCP | stdio, en vez de HTTP | Usuario |
+| 2026-12-28 | Comparar arquitecturas | Un solo cliente LLM para el loop a mano y el grafo, para que la comparación mida la arquitectura | Claude, aprobado |
+| 2026-12-28 | Definir la línea base | El loop a mano (agente único) es entregable, referencia de la migración y línea base | Usuario |
+| 2026-12-28 | Validar la salida del router | El código valida y reintenta una vez; si sigue inválida, corta con `error` | Claude, aprobado |
+| 2026-12-28 | Permisos de tickets | Solo el especialista de IT opera tickets, de cualquier categoría | Usuario |
+| 2026-12-28 | Problema técnico sin pedido de ticket | Se responde con la documentación y se sugiere crear uno; no se crea | Claude, aprobado |
+| 2026-12-28 | Unir respuestas de varios especialistas | Una llamada de merge que integra las partes sin agregar datos | Usuario |
+| 2026-12-28 | Falla de un especialista | Se responde con lo obtenido y se declara qué falta; no cuenta como éxito | Claude, aprobado |
+| 2026-12-28 | Identidad del empleado | El email viene de `--user`, lo agrega el código y el modelo no lo ve; un ticket ajeno da `NOT_FOUND` | Usuario |
+| 2026-12-28 | Esquema de tickets | Agregar `created_at` e `idempotency_key` única para no duplicar al reanudar | Claude, aprobado |
+| 2026-12-28 | Forma de la confirmación humana | Pregunta s/n en terminal; sin terminal, `pendiente_confirmacion` y `--resume <id> --approve/--reject` | Usuario |
+| 2026-12-28 | Quién puede reanudar | Solo el mismo `--user` que inició la consulta | Claude, aprobado |
+| 2026-12-28 | Límites por consulta | 12 llamadas al LLM, USD 0,02 y 60 s, configurables | Usuario |
+| 2026-12-28 | Definir «paso» | Un paso es una llamada al LLM (router, especialista o merge) | Claude, aprobado |
+| 2026-12-28 | Presupuesto en paralelo | Se reserva una llamada para el merge y el resto se reparte en partes iguales entre las ramas | Claude, aprobado |
+| 2026-12-28 | Tiempo de la confirmación | La espera de la persona no cuenta en el límite de tiempo | Claude, aprobado |
+| 2026-12-28 | Qué hacer al cortar por límite | Mensaje fijo con el motivo y a quién contactar, sin más llamadas | Usuario |
+| 2026-12-28 | Funcionar sin Langfuse | Sin claves el sistema funciona, avisa y devuelve `trace_id` nulo | Claude, aprobado |
+| 2026-12-28 | Cómo entregar las trazas | Compose local en el repo, export JSON y capturas, y corrida final en un proyecto cloud con invitación | Usuario |
+| 2026-12-28 | Armar el compose de Langfuse | Partir del oficial (v4), sin gateway de IA, sin telemetría, puertos en localhost y proyecto con claves de demo | Claude, aprobado |
+| 2026-12-28 | Tamaño del dataset | 40 casos | Usuario |
+| 2026-12-28 | Casos de tickets en el dataset | 5 de creación (3 aprobados, 2 rechazados) y 4 de consulta (incluye inexistente y ajeno) | Claude, aprobado |
+| 2026-12-28 | Revisar las etiquetas | Claude propone los casos y el usuario revisa las 40 etiquetas el 30/12 | Usuario |
+| 2026-12-28 | Medir el éxito end-to-end | Verificación por código (ruta, herramientas, `stop_reason`, base) y juez `gpt-6-luna`; tienen que pasar ambos | Usuario |
+| 2026-12-28 | Tope de costo de evals | USD 1 por corrida | Claude, aprobado |
+| 2026-12-28 | Repositorio | `nubbix-desk`, público desde el inicio, commits chicos a `main` | Usuario |
+| 2026-12-28 | Registrar el uso de IA | Este archivo, desde el primer día | Claude, aprobado |
+| 2026-12-28 | Planificar los días | Calendario del diseño (§12); si hay atraso se recorta primero el paralelo | Claude, aprobado |

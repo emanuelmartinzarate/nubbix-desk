@@ -1,0 +1,66 @@
+"""Fixtures compartidas: sin red, sin keys y sin leer el .env del usuario."""
+
+import dataclasses
+import hashlib
+import math
+from pathlib import Path
+
+import pytest
+
+from desk.config import Settings, load_settings
+from desk.rag.corpus import load_corpus
+from desk.rag.index_store import open_index, write_index
+from ingest.chunking import chunk_corpus
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    """Saca del entorno toda variable que lea Settings, para que manden los defaults."""
+    for field in dataclasses.fields(Settings):
+        monkeypatch.delenv(field.name.upper(), raising=False)
+
+
+class FakeEmbedder:
+    """Embedder determinístico: bolsa de palabras hasheadas, normalizada. Sin red ni modelo."""
+
+    name = "local"
+    dims = 64
+
+    def __init__(self, model: str = "fake-model"):
+        self.model = model
+
+    def _vec(self, text: str) -> list[float]:
+        v = [0.0] * self.dims
+        for word in text.lower().split():
+            v[int(hashlib.md5(word.encode()).hexdigest(), 16) % self.dims] += 1.0
+        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        return [x / norm for x in v]
+
+    def embed_documents(self, texts):
+        return [self._vec(t) for t in texts]
+
+    def embed_query(self, text):
+        return self._vec(text)
+
+
+@pytest.fixture
+def embedder():
+    return FakeEmbedder()
+
+
+@pytest.fixture
+def headers_chunks():
+    return chunk_corpus(load_corpus(Path("data/corpus")), load_settings(env_file=None))
+
+
+@pytest.fixture
+def index_dir(tmp_path, headers_chunks, embedder):
+    """Índice del corpus real construido con el embedder falso en tmp."""
+    path = tmp_path / "index"
+    write_index(headers_chunks, embedder, {"max_chars": 1200}, "sha-test", path)
+    return path
+
+
+@pytest.fixture
+def index(index_dir, embedder):
+    return open_index(index_dir, embedder.model)
