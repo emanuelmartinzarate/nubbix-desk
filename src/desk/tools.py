@@ -32,6 +32,7 @@ _SEARCH_LOCK = threading.Lock()
 class ToolResult:
     content: str
     status: str  # ok | not_found | correctable | fatal
+    ticket_id: str | None = None  # solo cuando se creó un ticket
 
 
 def call_key(call: ToolCall) -> str:
@@ -188,7 +189,8 @@ class Toolbox:
             error = body["error"]
             return ToolResult(error["message"], _ERROR_STATUS.get(error["code"], "fatal"))
         ticket = {field: body["ticket"].get(field) for field in _TICKET_FIELDS}
-        return ToolResult(json.dumps(ticket, ensure_ascii=False), "ok")
+        created = ticket["ticket_id"] if name == "create_ticket" else None
+        return ToolResult(json.dumps(ticket, ensure_ascii=False), "ok", created)
 
 
 def toolbox_for(

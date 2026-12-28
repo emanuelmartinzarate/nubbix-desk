@@ -24,6 +24,17 @@ TICKET_REJECTED = "El empleado rechazó la creación del ticket"
 ONE_TICKET_PER_TURN = "Un ticket por vez"
 
 
+def stop_answer(reason: str, created_tickets: list[str]) -> str:
+    """El mensaje de un corte. Lo que sí se hizo no se oculta: nombra los tickets creados."""
+    message = STOP_MESSAGES[reason]
+    if not created_tickets:
+        return message
+    if len(created_tickets) == 1:
+        return f"{message} El ticket {created_tickets[0]} sí quedó creado."
+    listed = f"{', '.join(created_tickets[:-1])} y {created_tickets[-1]}"
+    return f"{message} Los tickets {listed} sí quedaron creados."
+
+
 @dataclass
 class DeskResult:
     query: str

@@ -130,6 +130,10 @@ SCENARIOS = {
     "ticket_rechazado": Scenario(
         lambda: [create(), text("No creé el ticket.")], "respuesta", 2, approve=False,
     ),
+    # El corte llega después de crear: el mensaje fijo tiene que nombrar el ticket.
+    "ticket_creado_y_falla_el_llm": Scenario(
+        lambda: [create(), FatalLLMError("clave inválida")], "error", 1, ("create_ticket",), approve=True,
+    ),
     "ticket_sin_descripcion": Scenario(
         lambda: [create(description=""), text("¿Cuál es el problema?")], "respuesta", 2,
     ),

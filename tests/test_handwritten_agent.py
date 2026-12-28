@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import sqlite3
 import time
 
 import pytest
@@ -14,10 +15,10 @@ from agents.handwritten_agent import main, run_handwritten
 from desk import deps as deps_module
 from desk.config import ConfigError
 from desk.inputs import validate_input
-from desk.llm import TransientLLMError
-from desk.mcp_client import ToolBackendError
+from desk.llm import FatalLLMError, TransientLLMError
+from desk.mcp_client import TicketClient, ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
-from desk.result import STOP_MESSAGES
+from desk.result import STOP_MESSAGES, stop_answer
 from fakes import DESC, SCENARIOS, TICKET, USER, FakeTickets, create, text, tool, turn
 from mcp_server.validation import InvalidInput
 
@@ -58,7 +59,8 @@ async def test_escenarios(name, deps_with):
     if r.stop_reason == "respuesta":
         assert r.answer == scenario.script()[-1].text
     else:
-        assert r.answer == STOP_MESSAGES[r.stop_reason]
+        created_ids = [TICKET["ticket_id"]] if scenario.approve else []
+        assert r.answer == stop_answer(r.stop_reason, created_ids)
     created = [name for name, _ in deps.tickets.calls if name == "create_ticket"]
     assert len(created) == (1 if scenario.approve else 0)
 
@@ -222,6 +224,72 @@ async def test_repetida_no_ejecuta_nada_del_turno(deps_with):
     r = await run(deps)  # `never`: tampoco se pide confirmación
     assert r.stop_reason == "llamada_repetida"
     assert deps.tickets.calls == []
+
+
+# Un corte no puede ocultar un ticket que sí se creó.
+
+
+@pytest.mark.parametrize("reason,responses,overrides", [
+    ("max_pasos", lambda: [create()], {"max_steps": 1}),
+    ("error", lambda: [create(), FatalLLMError("clave inválida")], {}),
+    ("llamada_repetida", lambda: [create(), create()], {}),
+])
+async def test_el_corte_nombra_el_ticket_creado(reason, responses, overrides, deps_with):
+    r = await run(deps_with(responses(), **overrides), answering(True))
+    assert r.stop_reason == reason
+    assert r.answer == f"{STOP_MESSAGES[reason]} El ticket TICK-A1B2C3 sí quedó creado."
+
+
+async def test_el_corte_nombra_el_ticket_aunque_falle_otra_herramienta_del_turno(deps_with):
+    class FailsAfterCreate(FakeTickets):
+        async def call(self, tool, arguments):
+            if tool != "create_ticket":
+                raise ToolBackendError("server caído")
+            return await super().call(tool, arguments)
+
+    step = turn(create(), tool("get_ticket_status", ticket_id="TICK-A1B2C3"))
+    r = await run(deps_with([step], tickets=FailsAfterCreate()), answering(True))
+    assert r.answer == stop_answer("error", ["TICK-A1B2C3"])
+
+
+@pytest.mark.parametrize("reply", [
+    {"ok": False, "error": {"code": "INTERNAL", "message": "No se pudo."}},
+    {"ok": False, "error": {"code": "INVALID_INPUT", "message": "No va."}},
+])
+async def test_un_alta_fallida_no_se_anuncia(reply, deps_with):
+    tickets = FakeTickets()
+    tickets.reply = reply
+    r = await run(deps_with([create()], tickets=tickets, max_steps=1), answering(True))
+    assert r.answer == STOP_MESSAGES[r.stop_reason]
+
+
+async def test_consultar_un_ticket_no_cuenta_como_creado(deps_with):
+    deps = deps_with([tool("get_ticket_status", ticket_id="TICK-A1B2C3")], max_steps=1)
+    assert (await run(deps)).answer == STOP_MESSAGES["max_pasos"]
+
+
+def test_stop_answer():
+    assert stop_answer("max_costo", []) == STOP_MESSAGES["max_costo"]
+    assert stop_answer("error", ["TICK-AAAAAA", "TICK-BBBBBB"]) == (
+        f"{STOP_MESSAGES['error']} Los tickets TICK-AAAAAA y TICK-BBBBBB sí quedaron creados."
+    )
+
+
+@pytest.mark.parametrize("max_steps,reason", [(12, "respuesta"), (1, "max_pasos")])
+async def test_alta_aprobada_contra_el_server_real(max_steps, reason, deps_with, tmp_path):
+    db = tmp_path / "tickets.db"
+    async with TicketClient(db) as client:
+        deps = deps_with([create(), text("Creado")], tickets=client, max_steps=max_steps)
+        r = await run(deps, answering(True))
+    with contextlib.closing(sqlite3.connect(db)) as conn:
+        rows = conn.execute("SELECT ticket_id, employee_email, category, description FROM tickets").fetchall()
+    [(ticket_id, *stored)] = rows
+    assert stored == [USER, "IT", DESC]
+    assert (r.stop_reason, r.tools_used) == (reason, ["create_ticket"])
+    if reason == "respuesta":
+        assert ticket_id in tool_results(deps)[0]["content"]
+    else:
+        assert r.answer == stop_answer(reason, [ticket_id])
 
 
 # Validación de la entrada y dependencias.

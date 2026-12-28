@@ -24,7 +24,7 @@ from desk.llm import FatalLLMError, ToolCall, TransientLLMError, call_llm
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
-from desk.result import ONE_TICKET_PER_TURN, STOP_MESSAGES, TICKET_REJECTED, DeskResult
+from desk.result import ONE_TICKET_PER_TURN, TICKET_REJECTED, DeskResult, stop_answer
 from desk.tools import SENSITIVE_TOOLS, Toolbox, ToolResult, call_key, toolbox_for
 from mcp_server.validation import InvalidInput
 
@@ -68,6 +68,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
     messages: list[dict] = [{"role": "user", "content": query}]
     seen_calls: set[str] = set()
     tools_used: list[str] = []
+    created_tickets: list[str] = []
     answer = None
 
     while True:
@@ -125,6 +126,8 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
                     budget.add(0.0, time.monotonic() - start, steps=0)
                 if call.name not in tools_used:
                     tools_used.append(call.name)
+                if result.ticket_id:
+                    created_tickets.append(result.ticket_id)
                 # Corte 6: error de herramienta que el modelo no puede corregir.
                 if result.status == "fatal":
                     logger.error("falló %s: %s", call.name, result.content)
@@ -143,7 +146,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
 
     return DeskResult(
         query=query, route=None,
-        answer=answer if stop_reason == "respuesta" else STOP_MESSAGES[stop_reason],
+        answer=answer if stop_reason == "respuesta" else stop_answer(stop_reason, created_tickets),
         tools_used=tools_used, steps=budget.steps, stop_reason=stop_reason,
         cost_usd=round(budget.cost_usd, 8), trace_id=None, thread_id=thread_id,
     )
