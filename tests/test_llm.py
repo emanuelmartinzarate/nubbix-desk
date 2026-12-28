@@ -73,12 +73,30 @@ async def test_tool_use_se_convierte_en_tool_call():
     assert (r.input_tokens, r.output_tokens, r.cost_usd) == (1000, 200, pytest.approx(0.0002))
 
 
-async def test_parametros_enviados():
+@pytest.mark.parametrize("model, thinking", [(HAIKU, "disabled"), ("claude-sonnet-5-5", "between_tools")])
+async def test_parametros_enviados(model, thinking):
     sdk = FakeSDK(message(text_block("ok")))
-    await complete(sdk)
-    assert sdk.kwargs["thinking"] == {"type": "disabled"} and sdk.kwargs["output_config"] == {"effort": "low"}
+    await complete(sdk, model=model)
+    assert sdk.kwargs["model"] == model
+    assert sdk.kwargs["thinking"] == {"type": thinking} and sdk.kwargs["output_config"] == {"effort": "low"}
     assert sdk.kwargs["timeout"] == 5.0 and sdk.kwargs["max_tokens"] == 100
     assert not {"temperature", "top_p", "top_k", "tools"} & sdk.kwargs.keys()
+
+
+async def test_los_bloques_de_thinking_se_reenvian_sin_cambios():
+    # Con between_tools, Sonnet puede devolver notas entre herramientas como bloques thinking.
+    sdk = FakeSDK(message(
+        SimpleNamespace(type="thinking", thinking="", signature="firma"),
+        SimpleNamespace(type="redacted_thinking", data="cifrado"),
+        tool_block("t1", "search_docs", {}),
+        stop_reason="tool_use",
+    ))
+    r = await complete(sdk, model="claude-sonnet-5-5")
+    assert r.text == ""
+    assert r.content[:2] == [
+        {"type": "thinking", "thinking": "", "signature": "firma"},
+        {"type": "redacted_thinking", "data": "cifrado"},
+    ]
 
 
 async def test_tools_y_json_schema_se_envian():
@@ -127,6 +145,15 @@ async def test_modelo_sin_precio_no_llama():
     sdk = FakeSDK(message(text_block("ok")))
     with pytest.raises(FatalLLMError, match="pricing.yaml"):
         await complete(sdk, model="claude-inexistente")
+    assert sdk.kwargs is None
+
+
+async def test_modelo_sin_configuracion_no_llama(monkeypatch):
+    prices = {"input_usd_per_mtok": 1.0, "output_usd_per_mtok": 1.0}
+    monkeypatch.setattr(llm_module, "load_pricing_table", lambda: {"claude-nuevo": prices})
+    sdk = FakeSDK(message(text_block("ok")))
+    with pytest.raises(FatalLLMError, match="sin configuración.*claude-nuevo"):
+        await complete(sdk, model="claude-nuevo")
     assert sdk.kwargs is None
 
 

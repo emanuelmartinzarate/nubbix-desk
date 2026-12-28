@@ -3,7 +3,8 @@
 Qué se le pidió a la IA (Claude Code), qué se decidió y quién lo decidió. Se actualiza al cerrar cada tarea.
 
 **Quién decidió:** «Usuario» = lo eligió el usuario (marca [U] del diseño). «Claude, aprobado» = propuesta de
-Claude que el usuario aprobó junto con el diseño (marca [P]).
+Claude que el usuario aprobó junto con el diseño (marca [P]). «Claude (implementación)» = decisión tomada al
+implementar, que el usuario no revisó.
 
 Diseño completo: [`superpowers/specs/2026-12-28-nubbix-desk-design.md`](superpowers/specs/2026-12-28-nubbix-desk-design.md).
 
@@ -42,4 +43,4 @@ Diseño completo: [`superpowers/specs/2026-12-28-nubbix-desk-design.md`](superpo
 | 2026-12-28 | Repositorio | `nubbix-desk`, público desde el inicio, commits chicos a `main` | Usuario |
 | 2026-12-28 | Registrar el uso de IA | Este archivo, desde el primer día | Claude, aprobado |
 | 2026-12-28 | Planificar los días | Calendario del diseño (§12); si hay atraso se recorta primero el paralelo | Claude, aprobado |
-| 2026-12-28 | Cliente LLM y presupuesto | `call_llm` como única puerta al LLM; Haiku 5.5 sin thinking y con effort bajo (verificado en la documentación); `API_MAX_RETRIES` cuenta reintentos, sin el primer intento; los números de configuración fuera de rango se rechazan | Claude, aprobado |
+| 2026-12-28 | Cliente LLM y presupuesto | `call_llm` como única puerta al LLM; effort bajo y sin razonamiento previo, con el valor de `thinking` propio de cada modelo (verificado en la documentación); `API_MAX_RETRIES` cuenta reintentos, sin el primer intento; los números de configuración fuera de rango se rechazan | Claude (implementación) |

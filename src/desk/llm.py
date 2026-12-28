@@ -14,6 +14,13 @@ from desk.pricing import estimate_cost, load_pricing_table
 
 _BASE_DELAY_S = 1.0
 
+# Cómo pedir "sin razonar antes de responder" en cada modelo: cada uno rechaza (400) el valor del otro.
+# https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+_THINKING = {
+    "claude-haiku-5-5": {"type": "disabled"},
+    "claude-sonnet-5-5": {"type": "between_tools"},
+}
+
 
 @dataclass(frozen=True)
 class ToolCall:
@@ -64,15 +71,17 @@ class AnthropicClient:
         # Se valida antes de llamar: sin precio no se puede controlar el costo.
         if model not in load_pricing_table():
             raise FatalLLMError(f"modelo sin precio en pricing.yaml: {model}")
+        if model not in _THINKING:
+            raise FatalLLMError(f"modelo sin configuración de thinking en desk/llm.py: {model}")
 
-        # Sin temperature/top_p/top_k (la API los rechaza); sin thinking y effort bajo para
-        # controlar costo y latencia.
+        # Sin temperature/top_p/top_k (la API los rechaza); sin razonamiento previo y effort bajo
+        # para controlar costo y latencia.
         output_config: dict = {"effort": "low"}
         if json_schema:
             output_config["format"] = {"type": "json_schema", "schema": json_schema}
         request: dict = {
             "model": model, "max_tokens": max_tokens, "system": system, "messages": messages,
-            "thinking": {"type": "disabled"}, "output_config": output_config, "timeout": timeout_s,
+            "thinking": _THINKING[model], "output_config": output_config, "timeout": timeout_s,
         }
         if tools:
             request["tools"] = tools
@@ -92,7 +101,12 @@ class AnthropicClient:
 
         texts, tool_calls, content = [], [], []
         for block in response.content:
-            if block.type == "text" and block.text:  # la API rechaza reenviar bloques de texto vacíos
+            # Los bloques de thinking no son parte de la respuesta, pero se reenvían sin cambios.
+            if block.type == "thinking":
+                content.append({"type": "thinking", "thinking": block.thinking, "signature": block.signature})
+            elif block.type == "redacted_thinking":
+                content.append({"type": "redacted_thinking", "data": block.data})
+            elif block.type == "text" and block.text:  # la API rechaza reenviar bloques de texto vacíos
                 texts.append(block.text)
                 content.append({"type": "text", "text": block.text})
             elif block.type == "tool_use":
