@@ -11,6 +11,7 @@ from langgraph.types import Command
 
 from agents import graph as graph_module
 from agents.graph import build_graph, run_query
+from agents.specialist import PROMPT_VERSIONS
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
@@ -125,16 +126,16 @@ async def test_herramientas_sin_repetir_en_el_orden_de_los_dominios(run):
 
 
 async def test_en_paralelo_las_ramas_corren_a_la_vez(run):
-    scripts = lambda: {  # noqa: E731
-        "router": [routed("HR", "Finance")], "HR": [text("a")], "Finance": [text("b")], "merge": [text("ab")],
-    }
-    start = time.monotonic()
-    await run(delay_s=0.2, **scripts())
-    middle = time.monotonic()
-    await run(delay_s=0.2, parallel=False, **scripts())
-    end = time.monotonic()
-    assert middle - start < 0.35
-    assert end - middle >= 0.4
+    async def timed(parallel: bool) -> float:
+        start = time.monotonic()
+        await run(
+            delay_s=0.2, parallel=parallel, router=[routed("HR", "Finance")], HR=[text("a")],
+            Finance=[text("b")], merge=[text("ab")],
+        )
+        return time.monotonic() - start
+
+    assert await timed(parallel=True) < 0.35
+    assert await timed(parallel=False) >= 0.4
 
 
 @pytest.mark.parametrize("parallel,low,high", [(True, 0.19, 0.35), (False, 0.39, 10)])
@@ -160,6 +161,29 @@ async def test_en_secuencia_el_tiempo_restante_se_reparte(parallel, stop_reason,
         merge=[text("ab")], overrides={"max_seconds": 1.1},
     )
     assert r.stop_reason == stop_reason
+
+
+async def test_cada_rama_sabe_que_otras_areas_contestan(run):
+    _, deps = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text("b")], Finance=[text("c")],
+        merge=[text("abc")],
+    )
+    calls = dict(deps.llm.calls)
+    areas = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
+    for domain, area in areas.items():
+        base = load_prompt(PROMPT_VERSIONS[domain]).system
+        extra = calls[domain]["system"].removeprefix(base)
+        assert f"contestás solo por {area}." in extra
+        assert [other for other in areas.values() if f"- {other}: " in extra] == [
+            other for other in areas.values() if other != area
+        ]
+        assert "{" not in extra
+        assert calls[domain]["messages"] == [{"role": "user", "content": QUERY}]
+
+
+async def test_con_un_solo_dominio_el_prompt_no_cambia(run):
+    _, deps = await run(router=[routed("HR")], HR=[text("a")])
+    assert dict(deps.llm.calls)["HR"]["system"] == load_prompt(PROMPT_VERSIONS["HR"]).system
 
 
 # Partes que faltan.
@@ -233,6 +257,16 @@ async def test_si_falla_el_merge_el_codigo_junta_las_partes(merge, stop_reason, 
     assert "HR:\nParte uno" in r.answer and "Finance:\nParte dos" in r.answer
 
 
+async def test_si_fallan_una_rama_y_el_merge_manda_el_motivo_del_merge(run):
+    r, _ = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("Parte uno")], IT=[text("Parte dos")],
+        Finance=[tool("search_docs", query="x"), tool("search_docs", query="x")], merge=[FatalLLMError("x")],
+    )
+    assert r.stop_reason == "error"  # el de la rama es llamada_repetida
+    assert "HR:\nParte uno" in r.answer and "IT:\nParte dos" in r.answer
+    assert r.answer.endswith(MISSING_FINANCE)
+
+
 async def test_sin_presupuesto_para_el_merge_se_juntan_las_partes(run):
     r, deps = await run(
         router=[routed("HR", "Finance")], HR=[text("Parte uno", cost_usd=0.03)], Finance=[text("Parte dos")],
@@ -263,6 +297,17 @@ async def test_con_una_confirmacion_pendiente_devuelve_lo_que_va_y_no_integra(pa
     assert deps.tickets.calls == [] and "merge" not in deps.llm.roles
 
 
+async def test_la_pausa_espera_y_cobra_a_la_rama_que_sigue_corriendo(run):
+    saver = InMemorySaver()
+    # IT queda en pausa enseguida, con Finance todavía en su primera llamada.
+    r, deps = await paused(run, saver, delay_s={"Finance": 0.1})
+    assert (r.stop_reason, r.steps, r.cost_usd) == ("pendiente_confirmacion", 4, pytest.approx(0.006))
+    config = {"configurable": {"thread_id": r.thread_id}}
+    [finance] = (await build_graph(deps, saver).aget_state(config)).values["outputs"]
+    assert (finance["domain"], finance["answer"]) == ("Finance", "Día 5")
+    assert finance["elapsed_s"] >= 0.19
+
+
 async def test_al_reanudar_no_se_pierde_el_gasto_ni_se_repite_nada(run, tmp_path):
     db = str(tmp_path / "checkpoints.db")
     async with AsyncSqliteSaver.from_conn_string(db) as saver:
@@ -280,6 +325,24 @@ async def test_si_el_merge_omite_el_ticket_creado_lo_agrega_el_codigo(run):
     r, deps = await paused(run, saver, it=[text(f"Creé {TICKET_ID}")], merge=[text("Listo. Día 5")])
     s = await resume(deps, saver, r.thread_id, True)
     assert (s["answer"], s["stop_reason"]) == (f"Listo. Día 5\n\n{CREATED}", "respuesta")
+
+
+async def test_si_falla_el_merge_el_ticket_creado_se_nombra_una_vez(run):
+    for it, note in [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED}")]:
+        saver = InMemorySaver()
+        r, deps = await paused(run, saver, it=[text(it)], merge=[FatalLLMError("x")])
+        s = await resume(deps, saver, r.thread_id, True)
+        assert s["stop_reason"] == "error"
+        assert s["answer"].endswith(f"IT:\n{it}\n\nFinance:\nDía 5{note}")
+        assert s["answer"].count(TICKET_ID) == 1
+
+
+@pytest.mark.parametrize("answer,note", [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED}")])
+async def test_un_dominio_que_omite_el_ticket_creado_lo_agrega_el_codigo(answer, note, run):
+    saver = InMemorySaver()
+    r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), text(answer)])
+    s = await resume(deps, saver, r.thread_id, True)
+    assert (s["answer"], s["stop_reason"]) == (f"{answer}{note}", "respuesta")
 
 
 async def test_un_ticket_creado_en_una_rama_cortada_se_nombra(run):

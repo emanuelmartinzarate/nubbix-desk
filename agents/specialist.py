@@ -19,7 +19,7 @@ from langgraph.types import Overwrite, interrupt
 from desk.budget import Budget, BudgetExceeded
 from desk.deps import Deps
 from desk.llm import ToolCall, call_llm
-from desk.prompts import load_prompt
+from desk.prompts import load_prompt, render
 from desk.result import TICKET_REJECTED, stop_answer
 from desk.tools import SENSITIVE_TOOLS, Toolbox, ToolResult, toolbox_for
 from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
@@ -28,6 +28,17 @@ PROMPT_VERSIONS = {
     "HR": "specialist_hr_v1",
     "IT": "specialist_it_v1",
     "Finance": "specialist_finance_v1",
+}
+SHARED_PROMPT_VERSION = "specialist_shared_v1"  # se agrega cuando otras áreas contestan la misma consulta
+_AREA_NAMES = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
+# Un especialista no sabe qué cubren los otros: sin esto toma un tema ajeno como un dato que le falta.
+_AREA_TOPICS = {
+    "HR": "licencias, vacaciones, días de oficina y home office, ausencias, feriados y beneficios",
+    "IT": "accesos a sistemas, equipos, contraseñas, seguridad de datos, soporte, tickets y bajas",
+    "Finance": (
+        "reintegros, viáticos, compras, fecha de cobro y recibos de sueldo, reembolsos educativos, "
+        "bonos por desempeño y facturación"
+    ),
 }
 
 logger = logging.getLogger("nubbix.specialist")
@@ -42,6 +53,7 @@ class SpecialistState(TypedDict, total=False):
     user_email: str
     thread_id: str
     budget: dict
+    other_domains: list[str]  # opcional: los otros dominios que contestan la misma consulta
     # Trabajo.
     messages: Annotated[list[dict], operator.add]
     seen_calls: list[str]
@@ -81,6 +93,14 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
     """
     # Se cargan al construir: un prompt que falta se descubre antes de atender una consulta.
     systems = {domain: load_prompt(version).system for domain, version in PROMPT_VERSIONS.items()}
+    shared = load_prompt(SHARED_PROMPT_VERSION).system
+
+    def system_of(state: SpecialistState) -> str:
+        system = systems[state["domain"]]
+        if others := state.get("other_domains"):
+            listed = "\n".join(f"- {_AREA_NAMES[d]}: {_AREA_TOPICS[d]}." for d in others)
+            system += render(shared, area=_AREA_NAMES[state["domain"]], others=listed)
+        return system
 
     def toolbox_of(state: SpecialistState) -> Toolbox:
         return toolbox_for(
@@ -102,7 +122,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
             toolbox = toolbox_of(state)
             response = await call_llm(  # controla el presupuesto antes de llamar
                 deps.llm, budget, deps.settings, model=deps.settings.specialist_model,
-                system=systems[state["domain"]], messages=state["messages"], tools=toolbox.model_tools(),
+                system=system_of(state), messages=state["messages"], tools=toolbox.model_tools(),
             )
             # Ni el texto ni las llamadas de una respuesta truncada sirven.
             if response.truncated:

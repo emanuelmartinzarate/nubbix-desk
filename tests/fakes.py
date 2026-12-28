@@ -75,10 +75,10 @@ class RoleLLM:
     """Un guion por rol (`router`, `HR`, `IT`, `Finance`, `merge`), que reconoce por el prompt.
 
     Las ramas corren a la vez y no hay un orden fijo entre ellas. `delay_s` demora solo a los
-    especialistas.
+    especialistas: a todos lo mismo, o a cada uno lo suyo con un dict.
     """
 
-    def __init__(self, *, delay_s: float = 0.0, **scripts: list[LLMResponse | Exception]):
+    def __init__(self, *, delay_s: float | dict[str, float] = 0.0, **scripts: list[LLMResponse | Exception]):
         versions = {"router": ROUTER_PROMPT, "merge": MERGE_PROMPT, **PROMPT_VERSIONS}
         self._roles = {load_prompt(version).system: role for role, version in versions.items()}
         self._scripts = {role: list(script) for role, script in scripts.items()}
@@ -91,11 +91,13 @@ class RoleLLM:
         return [role for role, _ in self.calls]
 
     async def complete(self, **request) -> LLMResponse:
-        role = self._roles[request["system"]]
+        # Con varios dominios, el prompt del especialista lleva un agregado al final.
+        [role] = [role for prompt, role in self._roles.items() if request["system"].startswith(prompt)]
         self.calls.append((role, copy.deepcopy(request)))
         item = self._scripts[role].pop(0)
         if role in PROMPT_VERSIONS:
-            await asyncio.sleep(self._delay_s)
+            delay = self._delay_s
+            await asyncio.sleep(delay.get(role, 0.0) if isinstance(delay, dict) else delay)
         if isinstance(item, Exception):
             raise item
         return item

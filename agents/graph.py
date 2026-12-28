@@ -52,19 +52,24 @@ def _failure_reason(where: str, error: Exception) -> str:
     return "error"
 
 
+def _ticket_in_doubt(state: SpecialistState) -> bool:
+    """Si hay un alta aprobada sin resultado: la rama falló sin saberse si el ticket llegó a crearse."""
+    if not state.get("messages"):
+        return False
+    last = state["messages"][-1]
+    return last["role"] == "assistant" and any(
+        state["decisions"].get(block.get("id")) for block in last["content"]
+    )
+
+
 def _output(state: SpecialistState) -> dict:
     """La salida de una rama a partir del estado de su especialista, que puede no haber terminado."""
     budget = Budget.from_dict(state["budget"])
-    # Un alta aprobada sin resultado: la rama falló sin saberse si el ticket llegó a crearse.
-    last = (state.get("messages") or [{"role": "user"}])[-1]
-    in_doubt = last["role"] == "assistant" and any(
-        state["decisions"].get(block.get("id")) for block in last["content"]
-    )
     return {
         "domain": state["domain"], "answer": state.get("answer", ""),
         "stop_reason": state.get("stop_reason") or "error", "tools_used": state.get("tools_used", []),
         "created_tickets": state.get("created_tickets", []),
-        "unconfirmed_ticket": state.get("unconfirmed_ticket", False) or in_doubt,
+        "unconfirmed_ticket": state.get("unconfirmed_ticket", False) or _ticket_in_doubt(state),
         "steps": budget.steps, "cost_usd": budget.cost_usd, "elapsed_s": budget.elapsed_s,
     }
 
@@ -94,10 +99,6 @@ def _tickets(outputs: list[dict]) -> tuple[list[str], bool]:
 
 async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget) -> tuple[str, str]:
     """La respuesta final y su `stop_reason`, a partir de las ramas ya ordenadas."""
-    if len(outputs) == 1:  # un solo dominio: pasa tal cual, sea respuesta o mensaje de corte
-        [only] = outputs
-        if only["stop_reason"] == "respuesta":
-            return only["answer"], "respuesta"
     parts = {o["domain"]: o["answer"] for o in outputs if o["stop_reason"] == "respuesta"}
     cut = [o for o in outputs if o["stop_reason"] != "respuesta"]
     created, unconfirmed = _tickets(outputs)
@@ -106,7 +107,7 @@ async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget)
         return stop_answer(reason, created, unconfirmed_ticket=unconfirmed), reason
 
     stop_reason = cut[0]["stop_reason"] if cut else "respuesta"
-    if len(parts) == 1:
+    if len(parts) == 1:  # no hay nada que integrar: pasa tal cual
         [text] = parts.values()
     else:
         try:
@@ -147,6 +148,7 @@ def build_graph(deps: Deps, checkpointer: BaseCheckpointSaver) -> CompiledStateG
             Send("branch", {
                 "query": state["query"], "domain": domain, "user_email": state["user_email"],
                 "thread_id": state["thread_id"], "budget": Budget(limits).to_dict(),
+                "other_domains": [other for other in domains if other != domain],
             })
             for domain in domains
         ]
