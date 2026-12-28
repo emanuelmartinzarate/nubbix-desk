@@ -1,0 +1,5 @@
+[
+  {"ticket_id": "TICK-A1B2C3", "employee_email": "ana@nubbix.com", "category": "IT", "description": "No puedo configurar el mail corporativo en la notebook.", "status": "OPEN"},
+  {"ticket_id": "TICK-7K2M9Q", "employee_email": "ana@nubbix.com", "category": "Finance", "description": "El recibo de sueldo de octubre no aparece en el portal de People.", "status": "CLOSED"},
+  {"ticket_id": "TICK-P4X8Z1", "employee_email": "bruno@nubbix.com", "category": "HR", "description": "Falta cargar a mi hijo en la medicina prepaga.", "status": "IN_PROGRESS"}
+]
