@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+data/index/
+data/models/
+*.db
+*.db-*
+.superpowers/
