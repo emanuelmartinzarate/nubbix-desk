@@ -1,0 +1,182 @@
+"""Herramientas que ve el modelo, con permisos fijados en código según el rol.
+
+El modelo solo elige la herramienta y sus argumentos. El documento que puede leer, el email del
+empleado y la clave de idempotencia los pone el código.
+"""
+
+import asyncio
+import copy
+import json
+import threading
+from dataclasses import dataclass
+
+from desk.config import Settings
+from desk.llm import ToolCall
+from desk.mcp_client import TicketClient, ToolBackendError, clean_text
+from desk.rag.embeddings import Embedder
+from desk.rag.index_store import Index
+from desk.rag.models import DOMAIN_SOURCES
+from desk.rag.retrieval import retrieve
+from mcp_server.validation import CATEGORIES
+
+SENSITIVE_TOOLS = frozenset({"create_ticket"})
+
+_TICKET_FIELDS = ("ticket_id", "category", "description", "status")
+# Los errores del server que no están acá cortan la consulta.
+_ERROR_STATUS = {"INVALID_INPUT": "correctable", "NOT_FOUND": "not_found"}
+# El stemmer de BM25 guarda estado y los especialistas en paralelo buscan desde hilos distintos.
+_SEARCH_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    content: str
+    status: str  # ok | not_found | correctable | fatal
+
+
+def call_key(call: ToolCall) -> str:
+    """Identifica una llamada por lo que pide, no por su id: sirve para detectar repeticiones."""
+    return json.dumps([call.name, call.arguments], sort_keys=True, ensure_ascii=False)
+
+
+def _tool(name: str, description: str, /, **properties: dict) -> dict:
+    """Definición en el formato de la API. Todos los argumentos son strings obligatorios."""
+    return {
+        "name": name,
+        "description": description,
+        "input_schema": {
+            "type": "object",
+            "properties": {key: {"type": "string", **spec} for key, spec in properties.items()},
+            "required": list(properties),
+            "additionalProperties": False,
+        },
+    }
+
+
+def _search_tool(scope: str) -> dict:
+    return _tool(
+        "search_docs",
+        f"Busca en {scope} de Nubbix y devuelve los fragmentos más relevantes. Usala antes de "
+        "responder cualquier pregunta sobre reglas, plazos, montos o procedimientos.",
+        query={"description": "Qué buscar, en español, con las palabras clave del tema."},
+    )
+
+
+_SEARCH_SCOPES = {
+    "HR": "las políticas de Recursos Humanos (licencias, vacaciones, home office, feriados y beneficios)",
+    "IT": "el manual de IT y Seguridad (accesos, equipos, contraseñas, backups, soporte y bajas)",
+    "Finance": "los procesos de Finanzas (reintegros, viáticos, compras, sueldos, bonos y facturación)",
+    "single": "la documentación interna (Recursos Humanos, IT y Finanzas)",
+}
+
+_CREATE_TICKET = _tool(
+    "create_ticket",
+    "Crea un ticket de soporte a nombre del empleado. Usala solo cuando pide expresamente abrir un "
+    "ticket o registrar un reclamo o pedido; ante una simple consulta, respondé con la documentación. "
+    "El empleado tiene que confirmar la creación.",
+    category={"enum": list(CATEGORIES), "description": "Área que tiene que atenderlo."},
+    description={"description": "El problema o pedido en palabras claras, de 10 a 1000 caracteres."},
+)
+_GET_TICKET_STATUS = _tool(
+    "get_ticket_status",
+    "Consulta el estado de un ticket del empleado. Usala cuando pregunta por un ticket y da su ID.",
+    ticket_id={"description": "ID del ticket, por ejemplo TICK-A1B2C3."},
+)
+
+_ROLE_TICKET_TOOLS = {"HR": (), "Finance": (), "IT": (_CREATE_TICKET, _GET_TICKET_STATUS)}
+_ROLE_TICKET_TOOLS["single"] = _ROLE_TICKET_TOOLS["IT"]
+
+
+def _check_arguments(arguments: dict, schema: dict) -> tuple[dict, str | None]:
+    """Los argumentos declarados en el esquema (el resto se descarta) y, si faltan, el problema."""
+    clean, bad = {}, []
+    for name in schema["properties"]:
+        value = arguments.get(name)
+        if isinstance(value, str):
+            clean[name] = clean_text(value)
+        else:
+            bad.append(name)
+    if bad:
+        return clean, f"Faltan argumentos o no son texto: {', '.join(bad)}. Volvé a llamar la herramienta."
+    return clean, None
+
+
+class Toolbox:
+    def __init__(
+        self, definitions: list[dict], *, sources: frozenset[str], index: Index, embedder: Embedder,
+        tickets: TicketClient, user_email: str, settings: Settings,
+    ):
+        self._definitions = {d["name"]: d for d in definitions}
+        self._sources = sources
+        self._index = index
+        self._embedder = embedder
+        self._tickets = tickets
+        self._user_email = user_email
+        self._settings = settings
+
+    def model_tools(self) -> list[dict]:
+        return copy.deepcopy(list(self._definitions.values()))
+
+    async def execute(
+        self, call: ToolCall, *, idempotency_key: str | None = None, approved: bool = False,
+    ) -> ToolResult:
+        definition = self._definitions.get(call.name)
+        if definition is None:
+            return ToolResult(
+                f"La herramienta {call.name!r} no está disponible. "
+                f"Podés usar: {', '.join(self._definitions)}.",
+                "correctable",
+            )
+        # Errores de quien programa el loop, no del modelo: por eso son excepciones.
+        if call.name in SENSITIVE_TOOLS:
+            if not approved:
+                raise PermissionError(f"{call.name} necesita la aprobación del empleado")
+            if not idempotency_key:
+                raise ValueError(f"{call.name} necesita idempotency_key")
+
+        arguments, problem = _check_arguments(call.arguments, definition["input_schema"])
+        if problem:
+            return ToolResult(problem, "correctable")
+        if call.name == "search_docs":
+            return ToolResult(await asyncio.to_thread(self._search, arguments["query"]), "ok")
+
+        arguments["employee_email"] = self._user_email
+        if call.name in SENSITIVE_TOOLS:
+            arguments["idempotency_key"] = idempotency_key
+        return await self._ticket(call.name, arguments)
+
+    def _search(self, query: str) -> str:
+        with _SEARCH_LOCK:
+            found = retrieve(
+                query, self._index, self._embedder, self._sources,
+                top_k=self._settings.top_k, rrf_k=self._settings.rrf_k,
+            )
+        if not found:
+            return "No se encontraron fragmentos en la documentación para esa búsqueda."
+        return "\n\n".join(f"[{r.chunk.chunk_id}] ({r.chunk.section})\n{r.chunk.text}" for r in found)
+
+    async def _ticket(self, name: str, arguments: dict) -> ToolResult:
+        try:
+            body = await self._tickets.call(name, arguments)
+        except ToolBackendError:
+            return ToolResult("El sistema de tickets no está disponible en este momento.", "fatal")
+        if not body["ok"]:
+            error = body["error"]
+            return ToolResult(error["message"], _ERROR_STATUS.get(error["code"], "fatal"))
+        ticket = {field: body["ticket"].get(field) for field in _TICKET_FIELDS}
+        return ToolResult(json.dumps(ticket, ensure_ascii=False), "ok")
+
+
+def toolbox_for(
+    role: str, *, index: Index, embedder: Embedder, tickets: TicketClient, user_email: str,
+    settings: Settings,
+) -> Toolbox:
+    """Las herramientas de un especialista (HR, IT, Finance) o del agente único (`single`)."""
+    if role not in _SEARCH_SCOPES:
+        raise ValueError(f"rol desconocido: {role!r}")
+    sources = DOMAIN_SOURCES.values() if role == "single" else [DOMAIN_SOURCES[role]]
+    return Toolbox(
+        [_search_tool(_SEARCH_SCOPES[role]), *_ROLE_TICKET_TOOLS[role]],
+        sources=frozenset(sources), index=index, embedder=embedder, tickets=tickets,
+        user_email=user_email, settings=settings,
+    )
