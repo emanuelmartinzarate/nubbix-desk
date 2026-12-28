@@ -3,6 +3,7 @@
 import json
 import re
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ TEST_EMPLOYEE = "ana@nubbix.com"
 
 FIELDS = {
     "id", "query", "type", "expected_route", "requires_ticket_action",
-    "expected_tools", "expected_answer", "confirm",
+    "expected_tools", "expected_answer", "confirm", "expected_category",
 }
 COUNTS = {
     "hr": 8, "it": 6, "finance": 8, "ticket_create": 5,
@@ -27,6 +28,8 @@ SINGLE_ROUTE = {
     "ticket_create": ["IT"], "ticket_status": ["IT"], "out_of_scope": [],
 }
 SOURCE_DOMAIN = {"hr_policies.md": "HR", "it_manual.md": "IT", "finance_processes.md": "Finance"}
+# Cómo se dice cada estado en la respuesta: el código de la base no alcanza.
+STATUS_WORDS = {"OPEN": "abierto", "IN_PROGRESS": "en curso", "CLOSED": "cerrado"}
 DOC_TYPES = {"hr", "it", "finance", "cross_domain"}
 
 _TICKET_ID = re.compile(r"TICK-\w+")
@@ -49,16 +52,18 @@ def load_seed() -> dict[str, dict]:
 def load_review() -> dict[str, dict]:
     """Las filas de las tablas de revisión, por ID."""
     text = (EVALS / "dataset-review.md").read_text(encoding="utf-8")
-    tables, _, _ = text.partition("## Dudas para decidir")
+    tables, _, _ = text.partition("## Decisiones")
     rows = {}
     for line in tables.splitlines():
         if not _REVIEW_ROW.match(line):
             continue
         cells = [c.strip() for c in line.strip().removeprefix("|").removesuffix("|").split("|")]
         assert len(cells) == 6, f"Fila con {len(cells)} columnas: {line}"
-        row_id, query, route, answer, citation, _ = cells
+        row_id, query, route, answer, citation, verdict = cells
         assert row_id not in rows, f"{row_id} repetido en la revisión"
-        rows[row_id] = {"query": query, "route": route, "answer": answer, "citation": citation}
+        rows[row_id] = {
+            "query": query, "route": route, "answer": answer, "citation": citation, "verdict": verdict,
+        }
     return rows
 
 
@@ -119,14 +124,28 @@ def test_confirm_only_on_ticket_create():
     assert all(("no se creó" in r["expected_answer"]) is not r["confirm"] for r in creates)
 
 
+def test_expected_category_only_on_tickets_that_get_stored():
+    for row in load_rows():
+        if row["type"] == "ticket_create" and row["confirm"]:
+            assert row["expected_category"] in CATEGORIES, row["id"]
+        else:
+            assert row["expected_category"] is None, row["id"]
+
+
 def test_seed_tickets_are_valid_rows():
     seed = load_seed()
     for ticket_id, ticket in seed.items():
-        assert set(ticket) == {"ticket_id", "employee_email", "category", "description", "status"}
+        assert set(ticket) == {
+            "ticket_id", "employee_email", "category", "description", "status",
+            "last_update", "last_update_at",
+        }
         validate_ticket_id(ticket_id)
         validate_create(ticket["employee_email"], ticket["category"], ticket["description"])
         assert ticket["category"] in CATEGORIES
-        assert ticket["status"]
+        assert ticket["status"] in STATUS_WORDS
+        assert ticket["last_update"].strip()
+        updated_at = datetime.fromisoformat(ticket["last_update_at"])
+        assert (updated_at.year, updated_at.month) == (2026, 12) and updated_at.tzinfo
     first = seed["TICK-A1B2C3"]
     assert (first["employee_email"], first["category"], first["status"]) == (TEST_EMPLOYEE, "IT", "OPEN")
     assert any(
@@ -145,7 +164,7 @@ def test_ticket_status_rows_match_the_seed():
         ticket = seed.get(ticket_id)
         if ticket and ticket["employee_email"] == TEST_EMPLOYEE:
             kinds["own"] += 1
-            assert ticket["status"] in row["expected_answer"], row["id"]
+            assert STATUS_WORDS[ticket["status"]] in row["expected_answer"], row["id"]
         else:
             kinds["foreign" if ticket else "missing"] += 1
             not_found_answers.add(row["expected_answer"].replace(ticket_id, "<ID>"))
@@ -171,6 +190,36 @@ def test_review_table_matches_the_dataset():
         assert shown["query"] == row["query"], row["id"]
         assert shown["answer"] == row["expected_answer"], row["id"]
         assert shown["route"] == (", ".join(row["expected_route"]) or "(vacía)"), row["id"]
+
+
+def test_review_is_filled_in():
+    assert all(shown["verdict"] for shown in load_review().values())
+
+
+def test_review_says_who_approves_like_confirm():
+    review = load_review()
+    for row in rows_of("ticket_create"):
+        action = "aprueba" if row["confirm"] else "rechaza"
+        assert review[row["id"]]["citation"].endswith(f"La persona **{action}**"), row["id"]
+
+
+def test_review_seed_notes_match_the_seed():
+    seed, review = load_seed(), load_review()
+    for row in rows_of("ticket_status"):
+        (ticket_id,) = _TICKET_ID.findall(row["query"])
+        ticket = seed.get(ticket_id)
+        if ticket is None:
+            note = "no existe"
+        else:
+            owner = ticket["employee_email"].partition("@")[0]
+            if ticket["employee_email"] == TEST_EMPLOYEE:
+                note = (
+                    f"es de {owner}, categoría {ticket['category']}, estado {ticket['status']}. "
+                    f"Novedad: {ticket['last_update']}"
+                )
+            else:
+                note = f"es de {owner}, no de ana"
+        assert review[row["id"]]["citation"] == f"Semilla: {ticket_id} {note}", row["id"]
 
 
 @pytest.mark.parametrize("source", SOURCE_DOMAIN)

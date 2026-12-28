@@ -1,5 +1,5 @@
 [
-  {"ticket_id": "TICK-A1B2C3", "employee_email": "ana@nubbix.com", "category": "IT", "description": "No puedo configurar el mail corporativo en la notebook.", "status": "OPEN"},
-  {"ticket_id": "TICK-7K2M9Q", "employee_email": "ana@nubbix.com", "category": "Finance", "description": "El recibo de sueldo de octubre no aparece en el portal de People.", "status": "CLOSED"},
-  {"ticket_id": "TICK-P4X8Z1", "employee_email": "bruno@nubbix.com", "category": "HR", "description": "Falta cargar a mi hijo en la medicina prepaga.", "status": "IN_PROGRESS"}
+  {"ticket_id": "TICK-A1B2C3", "employee_email": "ana@nubbix.com", "category": "IT", "description": "No puedo configurar el mail corporativo en la notebook.", "status": "OPEN", "last_update": "IT necesita una captura del error para avanzar.", "last_update_at": "2026-12-22T14:10:00+00:00"},
+  {"ticket_id": "TICK-7K2M9Q", "employee_email": "ana@nubbix.com", "category": "Finance", "description": "El recibo de sueldo de octubre no aparece en el portal de People.", "status": "CLOSED", "last_update": "El recibo de octubre ya está disponible en el portal de People.", "last_update_at": "2026-12-15T13:30:00+00:00"},
+  {"ticket_id": "TICK-P4X8Z1", "employee_email": "bruno@nubbix.com", "category": "HR", "description": "Falta cargar a mi hijo en la medicina prepaga.", "status": "IN_PROGRESS", "last_update": "Se envió el alta a la prepaga y falta su confirmación.", "last_update_at": "2026-12-18T17:45:00+00:00"}
 ]
