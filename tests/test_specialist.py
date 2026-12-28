@@ -343,6 +343,17 @@ async def test_reusar_el_hilo_empieza_de_cero(first, deps_with, tmp_path):
     assert s["budget"]["steps"] == 2
 
 
+async def test_reusar_el_hilo_no_hereda_las_otras_areas(deps_with):
+    saver, base = InMemorySaver(), load_prompt(PROMPT_VERSIONS["IT"]).system
+    deps = deps_with([text("a"), text("b")])
+    graph = build_specialist(deps, saver)
+    await graph.ainvoke({**request(deps), "other_domains": ["HR"]}, CONFIG)
+    await graph.ainvoke(request(deps), CONFIG)
+    first, second = (call["system"] for call in deps.llm.calls)
+    assert first.startswith(base) and "Recursos Humanos" in first.removeprefix(base)
+    assert second == base
+
+
 class ParentState(TypedDict, total=False):
     outputs: Annotated[list[dict], operator.add]
 

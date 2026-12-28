@@ -11,6 +11,7 @@ import operator
 import time
 from typing import Annotated, Literal, TypedDict
 
+from langgraph.channels import EphemeralValue
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -34,12 +35,22 @@ _AREA_NAMES = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
 # Un especialista no sabe qué cubren los otros: sin esto toma un tema ajeno como un dato que le falta.
 _AREA_TOPICS = {
     "HR": "licencias, vacaciones, días de oficina y home office, ausencias, feriados y beneficios",
-    "IT": "accesos a sistemas, equipos, contraseñas, seguridad de datos, soporte, tickets y bajas",
+    "IT": "accesos a sistemas, equipos, contraseñas, seguridad de datos, soporte y bajas",
     "Finance": (
         "reintegros, viáticos, compras, fecha de cobro y recibos de sueldo, reembolsos educativos, "
         "bonos por desempeño y facturación"
     ),
 }
+_TICKETS_ARE_MINE = (
+    "Crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, incluso uno de los de arriba. "
+    "Nunca lo descartes: hacelo con tus herramientas. Ante un problema técnico sin ese pedido, seguí "
+    "sugiriendo crear un ticket."
+)
+_TICKETS_ARE_ITS = (
+    "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "
+    "está atendiendo. Descartalos junto con el problema que cuentan: no digas a quién pedirle el ticket ni "
+    "opines sobre ese problema. Contestá solo la pregunta aparte sobre la documentación, si hay una."
+)
 
 logger = logging.getLogger("nubbix.specialist")
 
@@ -53,8 +64,11 @@ class SpecialistState(TypedDict, total=False):
     user_email: str
     thread_id: str
     budget: dict
-    other_domains: list[str]  # opcional: los otros dominios que contestan la misma consulta
+    # Opcional: los otros dominios que contestan la misma consulta. Dura solo hasta `start`: así un hilo
+    # reusado que no lo manda no hereda el anterior.
+    other_domains: Annotated[list[str], EphemeralValue]
     # Trabajo.
+    peers: list[str]  # `other_domains`, guardado para toda la consulta
     messages: Annotated[list[dict], operator.add]
     seen_calls: list[str]
     decisions: dict[str, bool]  # id de la llamada → aprobada
@@ -97,9 +111,10 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
 
     def system_of(state: SpecialistState) -> str:
         system = systems[state["domain"]]
-        if others := state.get("other_domains"):
+        if others := state["peers"]:
             listed = "\n".join(f"- {_AREA_NAMES[d]}: {_AREA_TOPICS[d]}." for d in others)
-            system += render(shared, area=_AREA_NAMES[state["domain"]], others=listed)
+            tickets = _TICKETS_ARE_MINE if state["domain"] == "IT" else _TICKETS_ARE_ITS
+            system += render(shared, others=listed, tickets=tickets, area=_AREA_NAMES[state["domain"]])
         return system
 
     def toolbox_of(state: SpecialistState) -> Toolbox:
@@ -112,6 +127,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         return {
             # Overwrite y no una suma: en un hilo reusado quedarían los mensajes de la consulta anterior.
             "messages": Overwrite([{"role": "user", "content": state["query"]}]),
+            "peers": state.get("other_domains") or [],
             "seen_calls": [], "decisions": {}, "tools_used": [], "created_tickets": [],
             "unconfirmed_ticket": False, "stop_reason": "", "answer": "",
         }

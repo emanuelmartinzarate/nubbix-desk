@@ -181,6 +181,34 @@ async def test_cada_rama_sabe_que_otras_areas_contestan(run):
         assert calls[domain]["messages"] == [{"role": "user", "content": QUERY}]
 
 
+async def test_con_varios_dominios_los_tickets_son_siempre_de_it(run):
+    _, deps = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text("b")], Finance=[text("c")],
+        merge=[text("abc")],
+    )
+    systems = {
+        domain: " ".join(call["system"].removeprefix(load_prompt(PROMPT_VERSIONS[domain]).system).split())
+        for domain, call in deps.llm.calls if domain in PROMPT_VERSIONS
+    }
+    mine = "Crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema"
+    assert mine in systems["IT"]
+    for domain, area in [("HR", "Recursos Humanos"), ("Finance", "Finanzas")]:
+        assert mine not in systems[domain]
+        rule = f"Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}"
+        assert rule in systems[domain]
+
+
+async def test_al_reanudar_el_prompt_es_el_mismo_que_antes_de_la_pausa(run, tmp_path):
+    db = str(tmp_path / "checkpoints.db")
+    async with AsyncSqliteSaver.from_conn_string(db) as saver:
+        r, deps = await paused(run, saver)
+    before = dict(deps.llm.calls)["IT"]["system"]
+    deps.llm = RoleLLM(IT=[text("Creado")], merge=[text("ok")])
+    async with AsyncSqliteSaver.from_conn_string(db) as saver:
+        await resume(deps, saver, r.thread_id, True)
+    assert dict(deps.llm.calls)["IT"]["system"] == before != load_prompt(PROMPT_VERSIONS["IT"]).system
+
+
 async def test_con_un_solo_dominio_el_prompt_no_cambia(run):
     _, deps = await run(router=[routed("HR")], HR=[text("a")])
     assert dict(deps.llm.calls)["HR"]["system"] == load_prompt(PROMPT_VERSIONS["HR"]).system

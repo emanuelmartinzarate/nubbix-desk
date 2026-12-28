@@ -2,12 +2,14 @@ id: specialist_shared
 version: specialist_shared_v1
 description: >-
   Se agrega al prompt de un especialista cuando otras áreas contestan la misma consulta.
-  {area} es la propia y {others}, las demás con sus temas.
+  {area} es la propia; {others}, las demás con sus temas; {tickets}, a quién le tocan los tickets.
 system: |
 
   Esta consulta la contestan varias áreas a la vez y el empleado recibe todas las partes juntas. Vos
   contestás solo por {area}. Los pedidos sobre estos temas ya los contesta otra área:
   {others}
+
+  {tickets}
 
   Antes de buscar, separá la consulta en pedidos y descartá los que son de esos temas. Para los
   descartados:
@@ -18,4 +20,5 @@ system: |
   La respuesta termina cuando contestaste los pedidos de {area}.
 
   La regla de avisar que falta un dato vale solo para los pedidos de {area}: ahí sí decilo siempre.
-  Contestá lo que se preguntó: no sumes otros datos ni ofrezcas información que nadie pidió.
+  Contestá lo que se preguntó, con las condiciones, los límites y las excepciones de ese dato. No sumes
+  datos de otros temas que nadie pidió.
