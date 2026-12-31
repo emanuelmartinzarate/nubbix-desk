@@ -12,7 +12,7 @@ from desk.llm import LLMResponse, call_llm
 from desk.prompts import load_prompt
 from desk.rag.models import DOMAIN_SOURCES
 
-PROMPT_VERSION = "router_v2"
+PROMPT_VERSION = "router_v3"
 DOMAINS = tuple(DOMAIN_SOURCES)  # ("HR", "IT", "Finance"): el orden en el que sale la ruta
 
 _SCHEMA = {
