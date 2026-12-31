@@ -26,12 +26,20 @@ from desk.llm import FatalLLMError
 from desk.mcp_client import ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
 from desk.result import UNCONFIRMED_TICKET
+from cli_driver import CEILING_S, start
 from fakes import DESC, TICKET, USER, RoleLLM, create, routed, text, tool
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "src" / "main.py"
-DRIVER = ROOT / "tests" / "cli_driver.py"
 ASK = ["creá un ticket", "--user", USER]
+
+
+@pytest.fixture(autouse=True)
+def ctrl_c_works():
+    """Un shell que lanza la suite con & deja SIGINT ignorado, y los procesos hijos lo heredan."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
 
 
 class Terminal(io.StringIO):
@@ -332,7 +340,7 @@ def test_ctrl_c_con_el_segundo_ticket_en_curso_informa_el_primero(run, monkeypat
         calls += 1
         if calls == 2:
             os.kill(os.getpid(), signal.SIGINT)
-            await asyncio.sleep(10)
+            await asyncio.sleep(3600)
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(cli, "resume_query", second_is_cut)
@@ -349,24 +357,16 @@ def test_avisa_que_esta_procesando_solo_en_una_terminal(run, monkeypatch):
     assert "Procesando" not in err
 
 
-# Procesos de verdad.
+# Procesos de verdad. Se espera siempre algo que se ve (un texto, que terminen), nunca un tiempo.
 
 
 @pytest.fixture
 def env(tmp_path):
     return {
-        "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": f"{ROOT}:{ROOT / 'src'}:{ROOT / 'tests'}",
+        "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": f"{ROOT}:{ROOT / 'src'}",
         "TICKETS_DB": str(tmp_path / "tickets.db"), "CHECKPOINTS_DB": str(tmp_path / "checkpoints.db"),
-        "INDEX_DIR": str(tmp_path / "sin-indice"),
+        "INDEX_DIR": str(tmp_path / "sin-indice"), "MAX_SECONDS": "3600",
     }
-
-
-def spawn(script, *args, env, cwd):
-    # En otra carpeta: así no lee el .env del usuario.
-    return subprocess.run(
-        [sys.executable, str(script), *args], env=env, cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL,
-        text=True, encoding="utf-8", timeout=60,
-    )
 
 
 def tickets_in(env) -> int:
@@ -377,78 +377,87 @@ def tickets_in(env) -> int:
 
 
 def test_sin_indice_dice_como_construirlo(env, tmp_path):
-    p = spawn(MAIN, "hola", "--user", USER, env=env | {"ANTHROPIC_API_KEY": "falsa"}, cwd=tmp_path)
+    """El único que arranca `src/main.py` desde cero. En otra carpeta: así no lee el .env del usuario."""
+    p = subprocess.run(
+        [sys.executable, str(MAIN), "hola", "--user", USER], env=env | {"ANTHROPIC_API_KEY": "falsa"},
+        cwd=tmp_path, capture_output=True, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+        timeout=CEILING_S,
+    )
     assert (p.returncode, p.stdout) == (2, "") and "python -m ingest.ingest" in p.stderr
     assert "Traceback" not in p.stderr
 
 
 class InTerminal:
-    """La CLI con stdin y stderr en una pseudoterminal y stdout en un pipe."""
+    """La CLI con stdin y stderr en una pseudoterminal y stdout en un archivo."""
 
-    def __init__(self, script, env, cwd):
+    def __init__(self, script, argv, env, cwd):
         self.fd, child = pty.openpty()
-        self.process = subprocess.Popen(
-            [sys.executable, str(DRIVER), script, *ASK], env=env, cwd=cwd, stdin=child, stderr=child,
-            stdout=subprocess.PIPE, start_new_session=True,
-        )
+        self.out = cwd / f"{script}.out"
+        with self.out.open("wb") as out:
+            self.process = start(
+                script, argv, env=env, cwd=cwd, stdin=child, stdout=out.fileno(), stderr=child,
+            )
         os.close(child)
         self.screen = ""
 
+    def _read(self) -> bool:
+        """Suma lo que haya en pantalla. Al terminar el proceso, Linux da EIO."""
+        try:
+            chunk = os.read(self.fd, 4096)
+        except OSError:
+            return False
+        self.screen += chunk.decode("utf-8", "replace")
+        return bool(chunk)
+
     def wait_for(self, expected: str) -> None:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + CEILING_S
         while expected not in self.screen:
             ready, _, _ = select.select([self.fd], [], [], max(0.0, deadline - time.monotonic()))
-            assert ready, f"no apareció {expected!r}: {self.screen}"
-            self.screen += os.read(self.fd, 4096).decode("utf-8", "replace")
+            assert ready and self._read(), f"no apareció {expected!r}: {self.screen}"
 
     def type(self, value: str) -> None:
         os.write(self.fd, value.encode())
 
     def ctrl_c(self) -> None:
-        self.process.send_signal(signal.SIGINT)
+        os.kill(self.process.pid, signal.SIGINT)
 
-    def finish(self) -> tuple[int, str]:
-        out, _ = self.process.communicate(timeout=30)
-        with contextlib.suppress(OSError):  # EIO: la terminal ya no tiene quien escriba
-            while chunk := os.read(self.fd, 4096):
-                self.screen += chunk.decode("utf-8", "replace")
+    def finish(self) -> tuple[int, dict]:
+        """El código de salida y el JSON, que tiene que ser lo único en stdout."""
+        self.process.join(CEILING_S)
+        assert self.process.exitcode is not None, f"no terminó: {self.screen}"
+        while self._read():
+            pass
         assert "Traceback" not in self.screen
-        return self.process.returncode, out.decode("utf-8")
+        return self.process.exitcode, json.loads(self.out.read_text("utf-8"))
 
 
 @pytest.fixture
 def terminal(env, tmp_path):
     opened = []
 
-    def start(script):
-        opened.append(InTerminal(script, env, tmp_path))
+    def open_one(script, argv=ASK):
+        opened.append(InTerminal(script, argv, env, tmp_path))
         return opened[-1]
 
-    yield start
+    yield open_one
     for t in opened:
-        if t.process.poll() is None:
-            t.process.kill()
-            t.process.wait()
-        t.process.stdout.close()
+        t.process.kill()
+        t.process.join()
         os.close(t.fd)
 
 
-def test_ctrl_c_en_la_pregunta_la_deja_pendiente_y_otro_proceso_la_retoma(terminal, env, tmp_path):
-    t = terminal("ticket")
+def test_ctrl_c_en_la_pregunta_la_deja_pendiente_y_otro_proceso_la_retoma(terminal, env):
+    t = terminal("adelantado")
     t.wait_for("Procesando…")
     t.type("s\n")  # antes de ver la pregunta: no puede contar como respuesta
     t.wait_for("[s/N]")
-    with pytest.raises(subprocess.TimeoutExpired):
-        t.process.wait(timeout=1)
     t.ctrl_c()
-    code, out = t.finish()
-    result = json.loads(out)
+    code, result = t.finish()
     assert (code, result["stop_reason"], tickets_in(env)) == (0, "pendiente_confirmacion", 0)
     resume = command_in(result["answer"], "--approve")
     assert " ".join(resume) in t.screen
-    p = spawn(DRIVER, "reanudar", *resume, env=env, cwd=tmp_path)
-    assert (p.returncode, json.loads(p.stdout)["stop_reason"], tickets_in(env)) == (0, "respuesta", 1)
-    assert "Traceback" not in p.stderr
+    code, result = terminal("reanudar", resume).finish()
+    assert (code, result["stop_reason"], tickets_in(env)) == (0, "respuesta", 1)
 
 
 def test_ctrl_c_despues_de_aprobar_avisa_que_no_se_sabe(terminal):
@@ -457,7 +466,7 @@ def test_ctrl_c_despues_de_aprobar_avisa_que_no_se_sabe(terminal):
     t.type("s\n")
     t.wait_for("PENSANDO")
     t.ctrl_c()
-    code, out = t.finish()
+    code, result = t.finish()
     # El último resultado conocido es la pausa: su comando de aprobación también sirve para completarla.
-    assert (code, json.loads(out)["stop_reason"]) == (130, "pendiente_confirmacion")
+    assert (code, result["stop_reason"]) == (130, "pendiente_confirmacion")
     assert "No pude confirmar si el ticket quedó creado" in t.screen

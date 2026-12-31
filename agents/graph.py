@@ -358,8 +358,9 @@ async def _read_confirmation(
     validate_resume(thread_id, user_email)
     snapshot = await graph.aget_state({"configurable": {"thread_id": thread_id}}, subgraphs=True)
     state = snapshot.values
-    # Sin `next`, la consulta ya terminó.
-    if not snapshot.next or normalize_email(state["user_email"]) != normalize_email(user_email):
+    # Sin tareas, la consulta terminó. `next` no alcanza: omite el nodo que ya guardó su resultado aunque el
+    # proceso haya muerto antes de cerrar ese paso.
+    if not snapshot.tasks or normalize_email(state["user_email"]) != normalize_email(user_email):
         raise ResumeError
     state = {**state, "outputs": _outputs_so_far(snapshot)}
     decisions = await read_decisions(checkpointer, thread_id)

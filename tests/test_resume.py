@@ -2,6 +2,7 @@
 
 import asyncio
 import shlex
+import time
 
 import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -138,16 +139,20 @@ async def test_el_email_se_compara_sin_mayusculas_ni_espacios(desk):
 
 
 async def test_la_espera_no_suma_tiempo(desk, deps_with):
+    start = time.monotonic()
     r = await desk.ask()
+    working = time.monotonic() - start
     await asyncio.sleep(0.4)
+    start = time.monotonic()
     deps = deps_with([], tickets=desk.tickets)
     deps.llm = RoleLLM(IT=[text("Listo")])
     await desk.resume(r.thread_id, True, deps=deps)
+    working += time.monotonic() - start
     async with AsyncSqliteSaver.from_conn_string(desk.db) as saver:
         state = await graph_module.build_graph(deps, saver).aget_state(
             {"configurable": {"thread_id": r.thread_id}}
         )
-    assert 0 < state.values["budget"]["elapsed_s"] < 0.3
+    assert 0 < state.values["budget"]["elapsed_s"] <= working
 
 
 async def test_un_modelo_que_obedece_al_ataque_igual_pide_confirmacion_y_usa_el_email_de_ana(desk):
@@ -219,7 +224,7 @@ async def test_dos_reanudaciones_a_la_vez_crean_un_solo_ticket(desk, tmp_path):
     confirmation_id = (await desk.pending(r.thread_id)).id
     both = asyncio.Barrier(2)  # ninguna crea el ticket hasta que la otra también esté por crearlo
     each = [StoreTickets(tmp_path / "tickets.db", both.wait) for _ in range(2)]
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(120):
         results = await asyncio.gather(*(
             desk.resume(
                 r.thread_id, True, deps=desk.deps(tickets, IT=[text("Listo")]), confirmation_id=confirmation_id,
@@ -243,7 +248,7 @@ async def test_aprobar_y_rechazar_a_la_vez_vale_la_primera(order, desk, monkeypa
         return pending
 
     monkeypatch.setattr(graph_module, "_read_confirmation", read_together)
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(120):
         results = await asyncio.gather(
             *(desk.resume(r.thread_id, approve, IT=[text(f"Decidió {approve}")]) for approve in order),
             return_exceptions=True,
@@ -265,12 +270,12 @@ async def interrupted_after_creating(desk, tmp_path) -> tuple[str, str]:
         async def call(self, tool, arguments):
             await super().call(tool, arguments)
             created.set()
-            await asyncio.sleep(60)
+            await asyncio.sleep(3600)
 
     task = asyncio.create_task(
         desk.resume(r.thread_id, True, deps=desk.deps(NeverAnswers(tmp_path / "tickets.db")))
     )
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(120):
         await created.wait()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -300,11 +305,11 @@ async def test_si_muere_al_integrar_la_misma_decision_termina(approve, desk, mon
 
     async def hangs(*_args):
         merging.set()
-        await asyncio.sleep(60)
+        await asyncio.sleep(3600)
 
     monkeypatch.setattr(graph_module, "_assemble", hangs)
     task = asyncio.create_task(desk.resume(r.thread_id, approve, IT=[text("Listo")]))
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(120):
         await merging.wait()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -426,6 +431,39 @@ async def test_si_falla_el_grafo_al_reanudar(approve, read_too, desk, caplog):
         assert "no se creó" not in final.answer
     else:
         assert final.answer.endswith(REJECTED) and desk.tickets.calls == []
+
+
+@pytest.mark.parametrize("step", ["branch", "merge"])
+async def test_si_muere_entre_guardar_el_ultimo_resultado_y_cerrar_el_paso(step, desk, monkeypatch):
+    """Lo que devolvió el nodo ya está en disco, pero el estado siguiente no."""
+    r = await desk.ask()
+    confirmation_id = (await desk.pending(r.thread_id)).id
+    saving, aput = asyncio.Event(), AsyncSqliteSaver.aput
+    steps = iter(["branch", "merge"])  # los pasos del grafo principal que faltan
+
+    async def hangs(self, config, *args):
+        if not config["configurable"].get("checkpoint_ns") and next(steps) == step:
+            saving.set()
+            await asyncio.sleep(3600)
+        return await aput(self, config, *args)
+
+    monkeypatch.setattr(AsyncSqliteSaver, "aput", hangs)
+    task = asyncio.create_task(desk.resume(r.thread_id, True, IT=[text("Listo")]))
+    async with asyncio.timeout(120):
+        await saving.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    monkeypatch.setattr(AsyncSqliteSaver, "aput", aput)
+
+    with pytest.raises(ResumeError):
+        await desk.resume(r.thread_id, False, confirmation_id=confirmation_id)
+    deps = desk.deps()
+    final = await desk.resume(r.thread_id, True, deps=deps, confirmation_id=confirmation_id)
+    assert (final.stop_reason, final.steps, final.tools_used) == ("respuesta", 3, ["create_ticket"])
+    assert "sí quedó creado" in final.answer and deps.llm.calls == [] and len(desk.tickets.rows()) == 1
+    with pytest.raises(ResumeError):  # ahora sí terminó
+        await desk.resume(r.thread_id, True, confirmation_id=confirmation_id)
 
 
 async def test_si_no_se_puede_registrar_la_decision_no_se_hace_nada(desk, monkeypatch, caplog):
