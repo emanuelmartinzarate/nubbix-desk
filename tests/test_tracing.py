@@ -195,6 +195,14 @@ async def test_reintentos_y_fallas_del_llm_se_ven(recorder, settings):
     assert sum(s.cost for s in (first, second, third)) == budget.cost_usd
 
 
+async def test_un_rechazo_del_modelo_lleva_su_consumo(desk, recorder):
+    refused = dataclasses.replace(text("", cost_usd=0.002), refused=True)
+    r = await desk.ask(router=[routed("HR", cost_usd=0.001)], HR=[refused])
+    span = recorder.one("consulta/especialista:HR/llm")
+    assert (r.stop_reason, r.steps, r.cost_usd) == ("error", 2, pytest.approx(0.003))
+    assert span.level == "ERROR" and span.cost == pytest.approx(0.002)
+
+
 async def test_una_rama_que_falla_se_ve_como_error(desk, recorder):
     r = await desk.ask(**crossed(HR=[FatalLLMError("x")], merge=[]))
     assert r.stop_reason == "error"

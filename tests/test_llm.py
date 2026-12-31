@@ -52,8 +52,8 @@ def tool_block(id, name, input):
     return SimpleNamespace(type="tool_use", id=id, name=name, input=input)
 
 
-def status_error(cls, status):
-    return cls("falló", response=httpx.Response(status, request=REQUEST), body=None)
+def status_error(cls, status, headers=None):
+    return cls("falló", response=httpx.Response(status, request=REQUEST, headers=headers), body=None)
 
 
 async def complete(sdk, **kwargs):
@@ -116,6 +116,9 @@ async def test_respuesta_cortada_da_truncated(stop_reason):
 @pytest.mark.parametrize(
     "error",
     [
+        status_error(anthropic.APIStatusError, 408),
+        status_error(anthropic.ConflictError, 409),
+        status_error(anthropic.BadRequestError, 400, {"x-should-retry": "true"}),
         status_error(anthropic.RateLimitError, 429),
         status_error(anthropic.InternalServerError, 500),
         status_error(anthropic.APIStatusError, 529),
@@ -133,12 +136,27 @@ async def test_errores_transitorios(error):
     [
         status_error(anthropic.AuthenticationError, 401),
         status_error(anthropic.BadRequestError, 400),
-        message(stop_reason="refusal"),
+        status_error(anthropic.RateLimitError, 429, {"x-should-retry": "false"}),
     ],
 )
 async def test_errores_fatales(outcome):
     with pytest.raises(FatalLLMError):
         await complete(FakeSDK(outcome))
+
+
+@pytest.mark.parametrize("value, seconds", [
+    ("7", 7.0), ("0.5", 0.5), ("0", None), ("-3", None), ("nan", None), ("pronto", None), (None, None),
+])
+async def test_lee_retry_after(value, seconds):
+    error = status_error(anthropic.RateLimitError, 429, {"retry-after": value} if value else None)
+    with pytest.raises(TransientLLMError) as e:
+        await complete(FakeSDK(error))
+    assert e.value.retry_after_s == seconds
+
+
+async def test_un_rechazo_del_modelo_trae_su_consumo():
+    r = await complete(FakeSDK(message(stop_reason="refusal")))
+    assert r.refused and (r.input_tokens, r.output_tokens, r.cost_usd) == (1000, 200, pytest.approx(0.0002))
 
 
 async def test_modelo_sin_precio_no_llama():
@@ -243,6 +261,35 @@ async def test_el_tiempo_de_cada_intento_se_cobra(settings, monkeypatch):
     b = budget()
     await ask(Slow([TransientLLMError("503"), text("ok")]), b, settings)
     assert 7.0 <= b.elapsed_s <= 8.0  # dos intentos de 3 s más la espera de 1 a 2 s
+
+
+async def test_un_rechazo_del_modelo_corta_y_se_cobra(settings):
+    llm, b = FakeLLM([dataclasses.replace(text("", cost_usd=0.001), refused=True), text("ok")]), budget()
+    with pytest.raises(FatalLLMError, match="refusal"):
+        await ask(llm, b, settings)
+    assert (b.steps, b.cost_usd, len(llm.calls)) == (1, 0.001, 1)
+
+
+async def test_espera_lo_que_pide_retry_after(settings):
+    llm, b, delays = FakeLLM([TransientLLMError("429", retry_after_s=20), text("ok")]), budget(), []
+
+    async def sleep(delay):
+        delays.append(delay)
+
+    assert (await ask(llm, b, settings, sleep=sleep)).text == "ok"
+    assert delays == [20] and b.elapsed_s >= 20
+
+
+async def test_si_retry_after_no_entra_en_el_tiempo_corta_sin_esperar(settings):
+    llm, b, delays = FakeLLM([TransientLLMError("429", retry_after_s=20), text("ok")]), budget(elapsed_s=45), []
+
+    async def sleep(delay):
+        delays.append(delay)
+
+    with pytest.raises(BudgetExceeded) as e:
+        await ask(llm, b, settings, sleep=sleep)
+    assert (e.value.reason, len(llm.calls), delays) == ("max_tiempo", 1, [])
+    assert b.elapsed_s == pytest.approx(45, abs=0.5)  # lo que no se esperó no se cobra
 
 
 async def test_error_fatal_no_reintenta_y_cobra_el_tiempo(settings, monkeypatch):

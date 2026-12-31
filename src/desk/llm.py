@@ -41,6 +41,7 @@ class LLMResponse:
     latency_s: float
     model: str
     truncated: bool
+    refused: bool = False  # el modelo rechazó la solicitud: no hay respuesta, pero sí consumo
 
 
 class LLMClient(Protocol):
@@ -51,11 +52,36 @@ class LLMClient(Protocol):
 
 
 class TransientLLMError(Exception):
-    """Error recuperable (429, 5xx, timeout, red): se reintenta con backoff."""
+    """Error recuperable (408, 409, 429, 5xx, timeout, red): se reintenta con backoff.
+
+    `retry_after_s`: lo que el proveedor pidió esperar, si lo dijo.
+    """
+
+    def __init__(self, message: str, retry_after_s: float | None = None):
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
 
 
 class FatalLLMError(Exception):
     """Error no recuperable (auth, request inválido, rechazo del modelo): falla rápido."""
+
+
+# Las mismas reglas que el SDK, que acá no reintenta: https://platform.claude.com/docs/en/api/errors#retries
+
+
+def _is_transient(error: anthropic.APIStatusError) -> bool:
+    advice = error.response.headers.get("x-should-retry")
+    if advice in ("true", "false"):
+        return advice == "true"
+    return error.status_code in (408, 409, 429) or error.status_code >= 500
+
+
+def _retry_after(error: anthropic.APIStatusError) -> float | None:
+    try:
+        seconds = float(error.response.headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None
 
 
 class AnthropicClient:
@@ -93,12 +119,11 @@ class AnthropicClient:
         except anthropic.APIConnectionError as e:  # incluye APITimeoutError
             raise TransientLLMError(f"anthropic: {e.__class__.__name__}") from e
         except anthropic.APIStatusError as e:
-            error = TransientLLMError if e.status_code == 429 or e.status_code >= 500 else FatalLLMError
-            raise error(f"anthropic {e.status_code}: {e.message}") from e
+            message = f"anthropic {e.status_code}: {e.message}"
+            if _is_transient(e):
+                raise TransientLLMError(message, _retry_after(e)) from e
+            raise FatalLLMError(message) from e
         latency = time.perf_counter() - start
-
-        if response.stop_reason == "refusal":
-            raise FatalLLMError("anthropic: el modelo rechazó la solicitud (refusal)")
 
         texts, tool_calls, content = [], [], []
         for block in response.content:
@@ -125,6 +150,7 @@ class AnthropicClient:
             latency_s=round(latency, 4),
             model=model,
             truncated=response.stop_reason in ("max_tokens", "model_context_window_exceeded"),
+            refused=response.stop_reason == "refusal",
         )
 
 
@@ -143,8 +169,9 @@ async def call_llm(
 ) -> LLMResponse:
     """Llama al LLM dentro del presupuesto, reintentando los errores transitorios.
 
-    Cobra el tiempo de todos los intentos y esperas; solo una respuesta suma paso y costo. En la traza,
-    cada intento es una generación.
+    Cobra el tiempo de todos los intentos y esperas; solo una respuesta suma paso y costo. Un rechazo del modelo
+    también los suma, y después lanza FatalLLMError: algunos no se facturan, pero la API no dice cuáles y para
+    un límite conviene contar de más. En la traza, cada intento es una generación.
     """
     budget.check()
     spent_s = cost_usd = 0.0
@@ -163,18 +190,25 @@ async def call_llm(
                         max_tokens=settings.max_tokens,
                         timeout_s=min(settings.request_timeout_s, budget.remaining_s - spent_s),
                     )
+                    cost_usd, steps = response.cost_usd, 1
                     generation.update(
                         output=response.content if response.tool_calls else response.text,
                         **_usage(response.model, response.input_tokens, response.output_tokens, response.cost_usd),
                     )
+                    if response.refused:
+                        raise FatalLLMError("el modelo rechazó la solicitud (refusal)")
                     if response.truncated:
                         generation.update(level="WARNING", status_message="respuesta cortada por largo")
-            except TransientLLMError:
+            except TransientLLMError as e:
                 spent_s += time.monotonic() - start
                 if attempt == settings.api_max_retries:
                     raise
                 delay = _BASE_DELAY_S * 2**attempt + random.uniform(0, _BASE_DELAY_S)
                 remaining = max(0.0, budget.remaining_s - spent_s)
+                if e.retry_after_s is not None:
+                    delay = e.retry_after_s
+                    if delay >= remaining:  # antes no va a contestar: no tiene sentido esperar
+                        raise BudgetExceeded("max_tiempo") from e
                 await sleep(min(delay, remaining))
                 spent_s += min(delay, remaining)
                 if delay >= remaining:
@@ -184,7 +218,6 @@ async def call_llm(
                 raise
             else:
                 spent_s += time.monotonic() - start
-                cost_usd, steps = response.cost_usd, 1
                 return response
     finally:
         budget.add(cost_usd, spent_s, steps)
