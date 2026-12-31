@@ -18,6 +18,7 @@ Archivos en [`evals/results/`](../evals/results/), cada uno en `.json` y `.md`.
 | `20261231T050843Z_graph_parallel` | Cruces en paralelo, 3 repeticiones | 5bc266a | 1 | 0,0439 |
 | `20261231T051129Z_graph_sequential` | Cruces en secuencia, 3 repeticiones | 5bc266a | 1 | 0,0446 |
 | `20261231T051505Z_both_parallel` | Latencia, 40 casos, sin juez | 5bc266a | 1 | 0,0794 |
+| `20261231T065505Z_both_parallel` | Verificación tras la revisión final, 1 repetición | 1f82447 | 6 | 0,0959 |
 
 Antes de la línea de base hubo un piloto del juez, con un caso por tipo. Sus siete archivos no están en el repo; lo que
 mostró está en [`judge-audit.md`](judge-audit.md).
@@ -90,6 +91,17 @@ De `20261231T035555Z_both_parallel` a `20261231T050336Z_both_parallel`: 40 casos
 
 **Con cuidado.** Las causas salieron de mirar fallas de estas mismas 40 consultas, así que el resultado final puede ser
 optimista. Las tres repeticiones de un caso no son muestras independientes: son 40 consultas, no 120.
+
+### Verificación después de la revisión final
+
+La revisión final del código corrigió fallas sin tocar prompts, herramientas ni dataset. Para comprobar que nada se rompió
+se corrieron las 40 consultas una vez sobre 1f82447 (`20261231T065505Z_both_parallel`): grafo 39/40, agente único 34/40,
+rutas 40/40 y 0 tickets creados sin aprobación. El grafo falló q15; el agente único, q04, q06, q32, q33, q38 y q39.
+
+**No reemplaza al resultado publicado, que sigue siendo 111/120.** Una pasada no se compara con tres repeticiones: en la
+corrida final, cada repetición del grafo dio 37, 38 y 36 de 40. Después de esta pasada se corrigieron cuatro casos más que
+actúan cuando algo falla. En un turno normal solo cambia que el alta aprobada corre antes que las otras herramientas; el
+modelo recibe los resultados en el mismo orden.
 
 ## Límites por consulta: se mantienen
 

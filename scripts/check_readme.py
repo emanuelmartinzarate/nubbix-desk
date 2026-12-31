@@ -111,6 +111,23 @@ def expected() -> list[tuple[str, str]]:
     found.append((AUDIT, f"{sum(failed)} negativos ({failed[0]} del grafo y {failed[1]} del agente único)"))
     found.append((AUDIT, row("Como salió del juez (lo que se publica)", ratio(g), ratio(s),
                              str(g["common_success"] - s["common_success"]))))
+    check = load("20261231T065505Z_both_parallel")
+    g1, s1 = (check["summary"][name]["total"] for name in ("graph", "handwritten"))
+    unapproved = f"{g1['unapproved_tickets'] + s1['unapproved_tickets']} tickets creados sin aprobación"
+    commit = check["config"]["commit"][:7]
+    found += [
+        (README, f"commit {commit}): el grafo resolvió {ratio(g1)} y el agente único {ratio(s1)}, con "
+                 f"{ratio(g1, 'routing')} rutas correctas y {unapproved}"),
+        (README, f"sigue siendo {ratio(g)}:**"),
+        (LOG, f"grafo {ratio(g1)}, agente único {ratio(s1)}, rutas {ratio(g1, 'routing')} y {unapproved}"),
+        (LOG, f"sigue siendo {ratio(g)}.**"),
+    ]
+    per_pass = [str(r["common_success"]) for r in graph["repetitions"]["runs"]]
+    found.append((LOG, f"dio {', '.join(per_pass[:-1])} y {per_pass[-1]} de {g1['cases']}"))
+    wrong = [[c["id"] for c in check["cases"] if c["system"] == name and not c["common_success"]]
+             for name in ("graph", "handwritten")]
+    found.append((LOG, f"El grafo falló {', '.join(wrong[0])}; el agente único, "
+                       f"{', '.join(wrong[1][:-1])} y {wrong[1][-1]}."))
     for name in sorted(re.findall(r"\| `(\d+T\d+Z_\w+)`", (ROOT / LOG).read_text(encoding="utf-8"))):
         found.append((LOG, row(num(load(name)["spent_usd"], 4)).removeprefix("| ")))
     return found

@@ -207,9 +207,9 @@ flowchart LR
 | Error fatal | Clave inválida, server caído | Insistir en lo que no se arregla |
 
 Se controla antes de cada llamada. Con varias áreas se reservan una llamada y hasta 10 s para el merge, y el resto se
-reparte. Los errores pasajeros (408, 409, 429, 5xx, timeout) se reintentan, con la espera que pida el proveedor si entra en
-el tiempo que queda; los argumentos inválidos vuelven al modelo; un «no encontrado» es un resultado, no un error. Un corte
-da un mensaje fijo que cuenta también los tickets que sí se crearon.
+reparte. Los errores pasajeros (408, 409, 429, 5xx, timeout) se reintentan, con la espera que pida el proveedor; si no entra
+en el tiempo que queda, termina en `error`. Los argumentos inválidos vuelven al modelo; un «no encontrado» es un resultado,
+no un error. Un corte da un mensaje fijo que cuenta también los tickets que sí se crearon.
 
 **Los límites están holgados a propósito.** En la corrida final lo máximo fue 8 llamadas, USD 0,0033 y 7,0 s, y ninguna
 consulta se cortó. El detalle está en [`docs/iteration-log.md`](docs/iteration-log.md#límites-por-consulta-se-mantienen).
@@ -323,6 +323,12 @@ Latencia, 40 casos con concurrencia 1
 | p50 | 2,90 s | 2,38 s |
 | p95 | 5,77 s | 3,16 s |
 
+**Verificación de una pasada, después de los arreglos de la revisión final**
+([`20261231T065505Z_both_parallel`](evals/results/20261231T065505Z_both_parallel.md), commit 1f82447): el grafo resolvió 39/40
+y el agente único 34/40, con 40/40 rutas correctas y 0 tickets creados sin aprobación. Sirve para ver que los arreglos no
+rompieron nada. **El resultado que vale sigue siendo 111/120:** una pasada no se compara con tres repeticiones. Lo que se
+corrigió después de esa pasada actúa cuando algo falla.
+
 ### Cómo leer la comparación
 
 - **6 de los 8 puntos de diferencia vienen de fuera de alcance.** En lo demás los dos están casi iguales, y el agente único
@@ -403,7 +409,7 @@ Para leerlas: `observations` está en orden de inicio y `parentObservationId` ar
 - `--user` simula una sesión: no autentica a nadie.
 - A Langfuse llegan el texto de la consulta y el de la respuesta. Se tapan emails y claves, no otros datos personales.
 - Las consultas guardadas para reanudar no se borran nunca. Quedan en `CHECKPOINTS_DB`. Esa base y la de tickets, que
-  guardan emails y reclamos sin cifrar, tienen permisos 600.
+  guardan emails y reclamos sin cifrar, quedan con permisos 600; si no se pueden cambiar, avisa y sigue.
 
 **Costo y tiempo**
 - El costo puede pasarse del límite por las llamadas en curso, porque se controla antes de cada una.
