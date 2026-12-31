@@ -16,7 +16,7 @@ from agents.router import PROMPT_VERSION as ROUTER_PROMPT
 from desk.mcp_client import TicketClient, ToolBackendError
 from desk.prompts import load_prompt
 from desk.tracing import NO_TRACES
-from evals import runner
+from evals import report, runner
 from evals.judge import JudgeError, Verdict
 from evals.report import compare, percentile, to_markdown
 from evals.report import summarize as summarize_run
@@ -512,8 +512,76 @@ def test_sin_juez_la_tabla_no_habla_de_exito(cli, capsys):
     [full, common] = [line for line in table.splitlines() if line.startswith(("| Éxito", "| **Éxito"))][:2]
     assert full == "| Éxito completo | sin juez | sin juez |"
     assert common == "| **Éxito común, sin mirar la ruta** | sin juez | sin juez |"
-    assert "| Controles de código (no es una tasa de éxito) | 2/2 (100%) | 2/2 (100%) |" in table
+    assert "| **Controles de código, misma regla para los dos** | 2/2 (100%) | 2/2 (100%) |" in table
     assert "| Éxito completo | sin juez |\n" in table
+
+
+def table_rows(table: str, start: str) -> list[list[str]]:
+    """Las celdas de las filas que empiezan así."""
+    lines = [line for line in table.splitlines() if line.startswith(f"| {start} |")]
+    return [[cell.strip() for cell in line.strip("|").split("|")] for line in lines]
+
+
+def test_sin_juez_los_dos_sistemas_se_comparan_con_la_misma_regla(cli, capsys):
+    """Fuera de alcance mal ruteado, pero que igual declina: solo falla el control estricto del grafo."""
+    llm = CaseLLM({("q37", "router"): [routed("HR")]})
+    _, [_, table_file] = cli(
+        "--system", "both", "--type", "out_of_scope", "--limit", "1", "--repeat", "2", "--no-judge", llm=llm
+    )
+    table = table_file.read_text()
+    right, wrong = "2/2 (100%)", "0/2 (0%)"
+    [same] = table_rows(table, "**Controles de código, misma regla para los dos**")
+    [strict] = table_rows(table, "Controles de código del grafo, con la ruta")
+    assert same[1:] == [right, right] and strict[1:] == [wrong, "no aplica"]
+    graph, single = table_rows(table, "out_of_scope")
+    header, single_header = table_rows(table, "Tipo")
+    by_name, single_by_name = dict(zip(header, graph)), dict(zip(single_header, single))
+    assert by_name["Controles, misma regla"] == single_by_name["Controles, misma regla"] == right
+    assert by_name["Controles, con la ruta"] == wrong and "Controles, con la ruta" not in single_by_name
+    # La nota manda a la fila que tiene un número, no a una tasa que dice "sin juez".
+    [note] = [line for line in table.splitlines() if line.startswith("> El agente único no rutea")]
+    assert "misma regla para los dos" in note and "fuera_de_alcance" in note and "éxito" not in note.lower()
+
+
+def test_los_errores_del_juez_salen_por_repeticion(cli, capsys):
+    replies = iter([JudgeError("caído"), OK])
+
+    async def first_fails(*_):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply, 0.0
+
+    _, [_, table_file] = cli(
+        "--system", "graph", "--limit", "1", "--repeat", "2", "--concurrency", "1", judge=first_fails
+    )
+    table = table_file.read_text()
+    [header] = table_rows(table, "Repetición")
+    column = header.index("Errores del juez")
+    assert [table_rows(table, n)[0][column] for n in ("1", "2")] == ["1", "0"]
+
+
+def test_rehacer_la_tabla_desde_el_json(cli, capsys):
+    _, [data_file, table_file] = cli("--system", "both", "--limit", "2")
+    before, table = data_file.read_bytes(), table_file.read_text()
+    table_file.unlink()
+    assert report.main([str(data_file)]) == 0
+    assert table_file.read_text() == table and data_file.read_bytes() == before
+
+
+@pytest.mark.parametrize("content", [None, "{", "{}", "[]"])
+def test_rehacer_la_tabla_de_algo_que_no_es_un_resultado(content, tmp_path, capsys):
+    path = tmp_path / "x.json"
+    if content is not None:
+        path.write_text(content)
+    assert report.main([str(path)]) == 2
+    assert capsys.readouterr().err.startswith("error: ") and not path.with_suffix(".md").exists()
+
+
+def test_rehacer_no_pisa_un_archivo_que_no_es_json(tmp_path, capsys):
+    path = tmp_path / "x.md"
+    path.write_text("a mano")
+    assert report.main([str(path)]) == 2 and path.read_text() == "a mano"
 
 
 def test_la_prueba_previa_corta_antes_de_pagar_los_agentes(cli, capsys):
@@ -537,9 +605,12 @@ def test_el_costo_de_la_prueba_previa_se_cuenta(cli, capsys):
     async def paid():
         return 0.5
 
-    _, [data_file, _] = cli("--system", "graph", "--limit", "1", check=paid)
+    _, [data_file, table_file] = cli("--system", "graph", "--limit", "1", check=paid)
     data = json.loads(data_file.read_text())
     assert data["judge_check_usd"] == 0.5 and data["spent_usd"] > 0.5
+    # 0,003 del agente y 0,0001 del juez.
+    assert "Gasto de toda la corrida: USD 0.5031" in table_file.read_text()
+    assert "USD 0.5000 de la prueba previa del juez" in table_file.read_text()
 
 
 def test_la_tabla_dice_modelos_medicion_y_maximo(cli, capsys):
@@ -660,5 +731,6 @@ def test_los_textos_del_modelo_no_rompen_la_tabla():
     table = to_markdown({
         "config": config, "complete": True, "incomplete_reason": None, "cases": [record],
         "summary": {"graph": summarize([record], "graph")}, "comparison": compare([record], ["graph"]),
+        "spent_usd": 0.0, "judge_check_usd": 0.0,
     })
     assert r"a \| b c" in table and r"uno \| dos tres" in table

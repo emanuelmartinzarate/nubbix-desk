@@ -1,7 +1,15 @@
-"""Resumen y tabla en Markdown de una corrida de evals."""
+"""Resumen y tabla en Markdown de una corrida de evals.
 
+Rehace el .md de una corrida guardada, sin ejecutar nada ni tocar el .json:
+    python evals/report.py evals/results/ARCHIVO.json
+"""
+
+import argparse
+import json
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from pathlib import Path
 
 SYSTEM_NAMES = {"graph": "Grafo", "handwritten": "Agente único"}
 _FAILED = "(falla)"  # el `stop_reason` de un caso que no llegó a dar un resultado
@@ -172,6 +180,19 @@ def _with_n(value: str, metrics: dict) -> str:
     return f"{value} (n={metrics['measured']})"
 
 
+def _code_checks(name: str, metrics: dict, judged: bool) -> list[tuple[str, object]]:
+    """Las columnas de control de una tabla: los errores del juez o, si no hubo, los controles de código.
+
+    `checks_passed` del grafo incluye la ruta: solo `common_checks_passed` se puede comparar entre sistemas.
+    """
+    if judged:
+        return [("Errores del juez", metrics["judge_errors"])]
+    columns = [("Controles, misma regla", _rate(metrics["common_checks_passed"], metrics["cases"]))]
+    if name == "graph":
+        columns.append(("Controles, con la ruta", _rate(metrics["checks_passed"], metrics["cases"])))
+    return columns
+
+
 def _comparison(totals: dict[str, dict], judged: bool, partial: bool) -> list[str]:
     def row(label: str, value) -> list:
         return [label, *(value(metrics) for metrics in totals.values())]
@@ -185,9 +206,14 @@ def _comparison(totals: dict[str, dict], judged: bool, partial: bool) -> list[st
     if judged:
         rows.append(row("Errores del juez (no cuentan como éxito)", lambda m: m["judge_errors"]))
     else:
-        rows.append(
-            row("Controles de código (no es una tasa de éxito)", lambda m: _rate(m["checks_passed"], m["cases"]))
-        )
+        rows.append(row(
+            "**Controles de código, misma regla para los dos**",
+            lambda m: _rate(m["common_checks_passed"], m["cases"]),
+        ))
+        if "graph" in totals:
+            rows.append(["Controles de código del grafo, con la ruta", *(
+                _rate(m["checks_passed"] if name == "graph" else None, m["cases"]) for name, m in totals.items()
+            )])
     rows += [
         row("Pasos promedio", lambda m: _with_n(_number(m["steps_mean"]), m)),
         row("Costo por consulta (USD)", lambda m: _with_n(_number(m["cost_mean_usd"], 5), m)),
@@ -228,8 +254,18 @@ def _notes(config: dict) -> list[str]:
             "además la ruta."
         )
     else:
-        notes.append("Corrida sin juez: no se revisó el contenido de las respuestas, así que no hay tasa de éxito.")
-    if "handwritten" in config["systems"]:
+        notes.append(
+            "Corrida sin juez: no se revisó el contenido de las respuestas, así que no hay tasa de éxito. Los "
+            "controles de código miran herramientas, `stop_reason`, base de tickets y confirmaciones."
+        )
+    if "handwritten" in config["systems"] and not config["judge"]:
+        notes.append(
+            "El agente único no rutea. Para comparar los dos sistemas vale la fila de controles con la misma regla "
+            "para los dos: no mira la ruta y, en fuera de alcance, acepta tanto `respuesta` como `fuera_de_alcance`. La del "
+            "grafo con la ruta es más estricta: exige además la ruta esperada y cortar con `fuera_de_alcance` en esos "
+            "casos."
+        )
+    elif "handwritten" in config["systems"]:
         notes.append(
             "El agente único no rutea. Para comparar los dos sistemas vale el éxito común, con la misma regla para "
             "ambos: no mira la ruta y, en fuera de alcance, acepta tanto `respuesta` como `fuera_de_alcance`; si la "
@@ -261,13 +297,14 @@ def _by_type(name: str, summary: dict, judged: bool) -> list[str]:
             kind, cases,
             *([_rate(m["routing"], cases), _success(m["success"], cases)] if name == "graph" else []),
             _success(m["common_success"], cases),
-            m["judge_errors"] if judged else _rate(m["checks_passed"], cases),
+            *(value for _, value in _code_checks(name, m, judged)),
             m["measured"], _number(m["steps_mean"]), _number(m["cost_mean_usd"], 5), _number(m["cost_total_usd"], 4),
             f"{_number(m['latency_p50_s'])} / {_number(m['latency_max_s'])}", _counts(m["stop_reasons"]),
         ])
     header = [
         "Tipo", "Casos", *(["Routing", "Éxito completo"] if name == "graph" else []), "Éxito común",
-        "Errores del juez" if judged else "Controles de código", "n", "Pasos", "USD por consulta", "USD total",
+        *(label for label, _ in _code_checks(name, summary["total"], judged)), "n", "Pasos",
+        "USD por consulta", "USD total",
         "p50 / máx. (s)", "stop_reason",
     ]
     return ["### Por tipo", "", *_table(header, rows)]
@@ -289,14 +326,16 @@ def _by_repetition(name: str, stats: dict, judged: bool) -> list[str]:
         ["Éxito común, sin mirar la ruta", common],
     ])
     header = [
-        "Repetición", "Completa", "Casos", *(["Routing", "Éxito completo"] if graph else []), "Éxito común", "n",
-        "Pasos", "USD por consulta", "USD total", "Latencia p50 (s)",
+        "Repetición", "Completa", "Casos", *(["Routing", "Éxito completo"] if graph else []), "Éxito común",
+        *(label for m in stats["runs"][:1] for label, _ in _code_checks(name, m, judged)), "n", "Pasos",
+        "USD por consulta", "USD total", "Latencia p50 (s)",
     ]
     return lines + _table(header, [
         [
             m["repetition"], "sí" if m["complete"] else "no", m["cases"],
             *([_rate(m["routing"], m["cases"]), _success(m["success"], m["cases"])] if graph else []),
-            _success(m["common_success"], m["cases"]), m["measured"], _number(m["steps_mean"]),
+            _success(m["common_success"], m["cases"]),
+            *(value for _, value in _code_checks(name, m, judged)), m["measured"], _number(m["steps_mean"]),
             _number(m["cost_mean_usd"], 5), _number(m["cost_total_usd"], 4), _number(m["latency_p50_s"]),
         ]
         for m in stats["runs"]
@@ -340,6 +379,16 @@ def _system_section(name: str, summary: dict, records: list[dict], repeat: int, 
     return lines
 
 
+def _spent_lines(data: dict) -> list[str]:
+    """El gasto real. La tabla puede no sumarlo: la prueba previa del juez no es de ningún sistema."""
+    line = f"Gasto de toda la corrida: USD {_number(data['spent_usd'], 4)}"
+    if data["config"]["judge"]:
+        line += f", con USD {_number(data['judge_check_usd'], 4)} de la prueba previa del juez"
+    if not data["complete"]:
+        line += ". Incluye lo gastado en casos que no entran en la tabla"
+    return [f"{line}.", ""]
+
+
 def to_markdown(data: dict) -> str:
     config, summary = data["config"], data["summary"]
     lines = ["# Resultados de las evals", ""]
@@ -349,7 +398,32 @@ def to_markdown(data: dict) -> str:
             f"{config['planned_cases']} casos: las tasas son solo de esos.", "",
         ]
     partial = not data["complete"] and len(config["systems"]) > 1
-    lines += _config_lines(config) + _comparison(data["comparison"], config["judge"], partial) + _notes(config)
+    lines += _config_lines(config) + _comparison(data["comparison"], config["judge"], partial)
+    lines += _spent_lines(data) + _notes(config)
     for name, one in summary.items():
         lines += _system_section(name, one, data["cases"], config["repeat"], config["judge"])
     return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Rehace la tabla de una corrida guardada, sin ejecutar nada.")
+    parser.add_argument("results", type=Path, metavar="RESULTADOS.json")
+    path = parser.parse_args(argv).results
+    if path.suffix != ".json":
+        print("error: tiene que ser el .json de una corrida", file=sys.stderr)
+        return 2
+    try:
+        table = to_markdown(json.loads(path.read_text(encoding="utf-8")))
+    except OSError as e:
+        print(f"error: no se pudo leer: {e.strerror}", file=sys.stderr)
+        return 2
+    except (ValueError, KeyError, TypeError) as e:
+        print(f"error: no es el resultado de una corrida: {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
+    path.with_suffix(".md").write_text(table, encoding="utf-8")
+    print(path.with_suffix(".md"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
