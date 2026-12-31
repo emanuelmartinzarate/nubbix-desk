@@ -38,7 +38,7 @@ _REJECTED_TICKET = "El ticket que rechazaste no se creó."
 # Lo que dice con claridad que un ticket no se creó, en singular y en plural. Sin acentos ni mayúsculas.
 _NOT_CREATED = r"(se creo|se genero|se registro|se abrio|quedo creado|quedo registrado|fue creado|cree)"
 _DECIDED = r"(rechazaste|cancelaste|no aprobaste|no autorizaste|no confirmaste)"
-_OF_IT = r"( por [^,;:]{1,80}| que (rechazaste|pediste))?"  # entre «ticket» y su verbo: nada con otro sujeto
+_OF_IT = r"( por [^,;:]{1,80}(?<! que)| que (rechazaste|pediste))?"  # entre «ticket» y su verbo: nada con otro sujeto
 _TOLD_ONE = re.compile(
     rf"\bno {_NOT_CREATED} (el|el otro|ese|este|tu|ningun) ticket\b"
     rf"|\bticket{_OF_IT},? no {_NOT_CREATED}\b"

@@ -92,8 +92,12 @@ def _failure_reason(where: str, error: Exception) -> str:
 
 
 def _ticket_in_doubt(state: SpecialistState) -> bool:
-    """Si hay un alta aprobada sin resultado: la rama falló sin saberse si el ticket llegó a crearse."""
-    if not state.get("messages"):
+    """Si hay un alta aprobada y la rama falló sin llegar a guardar qué pasó: el ticket pudo crearse.
+
+    Una rama que cortó sola ya lo anotó en `created_tickets` y `unconfirmed_ticket`, aunque la falla haya sido
+    de otra llamada del mismo turno.
+    """
+    if state.get("stop_reason") or not state.get("messages"):
         return False
     last = state["messages"][-1]
     return last["role"] == "assistant" and any(
@@ -106,7 +110,9 @@ def _output(state: SpecialistState) -> dict:
     budget = Budget.from_dict(state["budget"])
     return {
         "domain": state["domain"], "answer": state.get("answer", ""),
-        "stop_reason": state.get("stop_reason") or "error", "tools_used": state.get("tools_used", []),
+        "stop_reason": state.get("stop_reason") or "error",
+        "finished": bool(state.get("stop_reason")),  # si no, lo de abajo es de su último paso guardado
+        "tools_used": state.get("tools_used", []),
         "created_tickets": state.get("created_tickets", []), "ticket_reasons": state.get("ticket_reasons", {}),
         "unconfirmed_ticket": state.get("unconfirmed_ticket", False) or _ticket_in_doubt(state),
         "rejected_tickets": list(state.get("decisions", {}).values()).count(False),
@@ -318,8 +324,13 @@ async def run_graph(
     before = request.get("outputs", [])
 
     def approval_unseen(outputs: list[dict]) -> bool:
-        """Si aprobó un ticket y no hay uno nuevo a la vista: pudo crearse sin que se guardara el estado."""
-        return bool(decision) and len(_tickets(outputs)[0]) == len(_tickets(before)[0])
+        """Si aprobó un ticket y no hay uno nuevo a la vista: pudo crearse sin que se guardara el estado.
+
+        Si IT terminó, lo guardó: su salida ya dice qué pasó. `finished` falta en una pausa guardada por una
+        versión anterior.
+        """
+        it_finished = any(o["domain"] == "IT" and o.get("finished", False) for o in outputs)
+        return bool(decision) and not it_finished and len(_tickets(outputs)[0]) == len(_tickets(before)[0])
 
     interrupted = None
     try:

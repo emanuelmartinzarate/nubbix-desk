@@ -3,6 +3,11 @@
 from dataclasses import asdict, dataclass
 
 
+# Lo que se aparta para el merge, que corre después de las ramas. En las trazas de docs/traces/ tarda 1,6 y 1,9 s:
+# alcanza para una respuesta cinco veces más lenta, o para un reintento.
+MERGE_RESERVE_S = 10.0
+
+
 @dataclass(frozen=True)
 class Limits:
     max_steps: int
@@ -52,13 +57,15 @@ class Budget:
         """Límites de cada una de n ramas, reservando lo necesario para el merge.
 
         Pasos: se aparta uno para el merge. Costo: se aparta una parte igual a la de cada rama.
-        Tiempo: en paralelo corren a la vez y cada una tiene todo el restante; en secuencia se reparte.
+        Tiempo: se aparta MERGE_RESERVE_S, o una parte igual a la de cada rama si queda poco. En paralelo corren
+        a la vez y cada una tiene todo el resto; en secuencia se reparte.
         """
         left = self.remaining()
+        seconds = left.max_seconds - min(MERGE_RESERVE_S, left.max_seconds / (n + 1))
         return Limits(
             max_steps=max(0, left.max_steps - 1) // n,
             max_cost_usd=left.max_cost_usd / (n + 1),
-            max_seconds=left.max_seconds if parallel else left.max_seconds / n,
+            max_seconds=seconds if parallel else seconds / n,
         )
 
     def to_dict(self) -> dict:

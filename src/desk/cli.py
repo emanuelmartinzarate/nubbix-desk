@@ -28,7 +28,6 @@ import re
 import signal
 import sqlite3
 import sys
-import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,14 +50,12 @@ from agents.graph import (
 )
 from desk.config import ConfigError, Settings, load_settings
 from desk.deps import Deps, open_deps
-from desk.inputs import validate_input
+from desk.inputs import is_yes, validate_input
 from desk.mcp_client import clean_text
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
 from desk.result import UNCONFIRMED_TICKET, DeskResult, one_line, resume_command
 from desk.tracing import NO_TRACES, Tracer, nodes_to_stderr
 from mcp_server.validation import InvalidInput
-
-_YES = {"s", "si", "sí"}
 
 
 @dataclass
@@ -159,8 +156,7 @@ def _ask(ticket: dict, user_email: str) -> bool | None:
         typed = ""
     finally:
         signal.signal(signal.SIGINT, previous)
-    # NFC: algunas terminales mandan la tilde como un carácter aparte.
-    return unicodedata.normalize("NFC", typed).strip().lower() in _YES
+    return is_yes(typed)
 
 
 async def _resume(

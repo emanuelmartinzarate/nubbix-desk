@@ -20,12 +20,12 @@ from collections.abc import Awaitable, Callable
 from desk.budget import Budget, BudgetExceeded, Limits
 from desk.config import ConfigError, load_settings
 from desk.deps import Deps, open_deps
-from desk.inputs import validate_input
+from desk.inputs import is_yes, validate_input
 from desk.llm import call_llm
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
-from desk.result import TICKET_REJECTED, DeskResult, stop_answer, tells_rejection, ticket_notes
+from desk.result import TICKET_REJECTED, DeskResult, one_line, stop_answer, tells_rejection, ticket_notes
 from desk.tools import SENSITIVE_TOOLS, ToolResult, toolbox_for
 from desk.tracing import Tracer, result_fields
 from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
@@ -176,12 +176,13 @@ async def _loop(
 
 async def _ask_in_terminal(ticket: dict) -> bool:
     """Pregunta por stderr (stdout es para el JSON). Sin terminal interactiva, es un no."""
-    print(f"Ticket propuesto [{ticket['category']}]: {ticket['description']}", file=sys.stderr)
+    category, description = one_line(ticket["category"]), one_line(ticket["description"])
+    print(f"Ticket propuesto [{category}]: {description}", file=sys.stderr)
     if not sys.stdin.isatty():
         print("Sin terminal interactiva no se puede confirmar: no se crea el ticket.", file=sys.stderr)
         return False
     print("¿Crear el ticket? [s/N] ", end="", file=sys.stderr, flush=True)
-    return sys.stdin.readline().strip().lower() == "s"
+    return is_yes(sys.stdin.readline())
 
 
 async def _run_cli(query: str, user_email: str, tracers: list[Tracer]) -> DeskResult:

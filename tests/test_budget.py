@@ -35,13 +35,18 @@ def test_add_acumula_y_un_intento_fallido_no_suma_paso():
 
 def test_split_reserva_el_merge():
     b = Budget(Limits(12, 0.02, 60), steps=1, cost_usd=0.002, elapsed_s=2)
-    assert b.split(2) == Limits(5, pytest.approx(0.006), 58)  # (12-1-1)//2 pasos; 0.018/3 USD
+    assert b.split(2) == Limits(5, pytest.approx(0.006), 48)  # (12-1-1)//2 pasos; 0.018/3 USD; 58-10 s
     assert b.split(3).max_steps == 3
 
 
 def test_split_en_secuencia_reparte_el_tiempo():
     b = Budget(Limits(12, 0.02, 60), steps=1, cost_usd=0.002, elapsed_s=2)
-    assert b.split(2, parallel=False) == Limits(5, pytest.approx(0.006), 29)
+    assert b.split(2, parallel=False) == Limits(5, pytest.approx(0.006), 24)  # (58-10)/2 s
+
+
+@pytest.mark.parametrize("parallel, seconds", [(True, 6), (False, 3)])
+def test_split_con_poco_tiempo_el_merge_no_se_lleva_mas_que_una_rama(parallel, seconds):
+    assert Budget(Limits(12, 0.02, 9)).split(2, parallel=parallel).max_seconds == pytest.approx(seconds)
 
 
 def test_remaining_es_todo_lo_que_queda():

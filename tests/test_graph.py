@@ -10,7 +10,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
 from agents import graph as graph_module
-from agents.graph import build_graph, run_query
+from agents.graph import build_graph, resume_query, run_query
 from agents.merge import PROMPT_VERSION as MERGE_VERSION
 from agents.specialist import PROMPT_VERSIONS
 from desk.budget import BudgetExceeded
@@ -18,7 +18,7 @@ from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.result import STOP_MESSAGES, UNCONFIRMED_TICKET, stop_answer, tells_rejection, ticket_notes
-from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
+from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool, turn
 from mcp_server.validation import InvalidInput
 
 QUERY = "Tengo dos dudas distintas"
@@ -159,14 +159,25 @@ async def test_el_tiempo_cobrado_es_el_maximo_o_la_suma(parallel, low, high, dep
 
 @pytest.mark.parametrize("parallel,stop_reason", [(True, "respuesta"), (False, "max_tiempo")])
 async def test_en_secuencia_el_tiempo_restante_se_reparte(parallel, stop_reason, run):
-    # Finance hace 4 llamadas de 0,2 s: entran en los 1,1 s totales, pero no en la mitad que le toca en
-    # secuencia. Los argumentos son inválidos a propósito: ninguna llega a buscar.
+    # Finance hace 4 llamadas de 0,2 s: entran en lo que le toca en paralelo (1,5 s menos la reserva
+    # del merge), pero no en la mitad que le toca en secuencia. Los argumentos son inválidos a propósito: ninguna llega a buscar.
     finance = [tool("search_docs", otro=str(i)) for i in range(3)] + [text("b")]
     r, _ = await run(
         parallel=parallel, delay_s=0.2, router=[routed("HR", "Finance")], HR=[text("a")], Finance=finance,
-        merge=[text("ab")], overrides={"max_seconds": 1.1},
+        merge=[text("ab")], overrides={"max_seconds": 1.5},
     )
     assert r.stop_reason == stop_reason
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+async def test_una_rama_lenta_no_deja_al_merge_sin_tiempo(parallel, run):
+    slow = [tool("search_docs", otro=str(i)) for i in range(20)]  # argumentos inválidos: no busca
+    r, deps = await run(
+        parallel=parallel, delay_s={"Finance": 0.1}, router=[routed("HR", "IT", "Finance")], HR=[text("a")],
+        IT=[text("b")], Finance=slow, merge=[text("a y b")], overrides={"max_seconds": 2, "max_steps": 90},
+    )
+    assert (r.answer, r.stop_reason) == (f"a y b\n\n{MISSING_FINANCE}", "max_tiempo")
+    assert deps.llm.roles[-1] == "merge"
 
 
 async def test_cada_rama_sabe_que_otras_areas_contestan(run):
@@ -556,6 +567,7 @@ def test_reconoce_un_rechazo_ya_contado(told):
     "No puedo confirmar que no se creó el ticket.", f"El ticket {TICKET_ID} fue rechazado por IT.",
     "El ticket fue rechazado por el proveedor.", "No se creó ningún otro ticket.",
     "El ticket no se crea hasta que lo apruebes.", "El ticket dice que el usuario no se creó.",
+    "Abrí un ticket por el usuario que no se creó.", "Hay un ticket por el reintegro que fue rechazado.",
 ])
 def test_ante_la_duda_el_rechazo_no_esta_contado(silent):
     assert not tells_rejection(silent)
@@ -704,6 +716,33 @@ async def test_si_la_rama_falla_justo_despues_de_crear_se_avisa(run, monkeypatch
     assert len(deps.tickets.calls) == 1 and s["stop_reason"] == "error"
     assert "No pude completar la parte de IT. No pude confirmar si el ticket quedó creado" in s["answer"]
     assert (s["budget"]["steps"], s["budget"]["cost_usd"]) == (4, pytest.approx(0.006))
+
+
+class OnlyCreates(FakeTickets):
+    """El server cae en todo lo que no sea crear."""
+
+    async def call(self, tool, arguments):
+        if tool != "create_ticket":
+            raise ToolBackendError("server caído")
+        return await super().call(tool, arguments)
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["solo_it", "dos_areas"])
+@pytest.mark.parametrize("create_first", [True, False])
+async def test_si_falla_otra_llamada_del_turno_el_ticket_no_queda_en_duda(create_first, both, tmp_path, run):
+    """Si el alta terminó, se sabe que está; si la falla fue antes, nunca se mandó."""
+    status = tool("get_ticket_status", ticket_id=TICKET_ID)
+    calls = turn(create(), status) if create_first else turn(status, create())
+    tickets = OnlyCreates()
+    async with AsyncSqliteSaver.from_conn_string(str(tmp_path / "checkpoints.db")) as saver:
+        r, deps = await run(
+            saver=saver, tickets=tickets, router=[routed(*(["IT", "Finance"] if both else ["IT"]))],
+            IT=[calls], Finance=[text("Día 5")],
+        )
+        final = await resume_query(r.thread_id, USER, True, deps, saver)
+    assert final.stop_reason == "error" and len(tickets.calls) == create_first
+    assert (CREATED_WHY in final.answer) is create_first
+    assert UNCONFIRMED_TICKET not in final.answer
 
 
 # Entrada, hilos y fallas del propio grafo.

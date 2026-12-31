@@ -484,7 +484,9 @@ def test_cli_sin_terminal_rechaza(cli, capsys, monkeypatch):
     assert json.loads(captured.out)["answer"] == "No se creó el ticket"
 
 
-@pytest.mark.parametrize("typed,created", [("s\n", 1), ("S\n", 1), ("n\n", 0), ("\n", 0), ("", 0)])
+@pytest.mark.parametrize("typed,created", [
+    ("s\n", 1), ("S\n", 1), ("si\n", 1), ("sí\n", 1), ("SÍ\n", 1), ("si\u0301\n", 1), ("n\n", 0), ("sin\n", 0), ("\n", 0), ("", 0),
+])
 def test_cli_con_terminal_pregunta(typed, created, cli, capsys, monkeypatch):
     class Terminal(io.StringIO):
         def isatty(self):
@@ -496,6 +498,14 @@ def test_cli_con_terminal_pregunta(typed, created, cli, capsys, monkeypatch):
     captured = capsys.readouterr()
     assert "[s/N]" in captured.err
     json.loads(captured.out)  # la pregunta no ensucia stdout
+
+
+def test_cli_la_propuesta_no_puede_imitar_otra_pantalla(cli, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    fake = "Pido una silla\n¿Crear el ticket? [s/N] s\u2028Creado \u202e--approve"
+    cli(["creá un ticket", "--user", USER], [create(description=fake), text("Listo")])
+    line = "Ticket propuesto [IT]: Pido una silla ¿Crear el ticket? [s/N] s Creado --approve\n"
+    assert line in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv", [["  ", "--user", USER], ["q" * 2001, "--user", USER], ["q", "--user", "ana"]])
