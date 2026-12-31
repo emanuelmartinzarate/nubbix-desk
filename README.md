@@ -23,6 +23,7 @@ pip install -r requirements.txt
 cp .env.example .env
 
 # 3. Armar el índice. La primera vez descarga el modelo de embeddings (unos 465 MB)
+# Hay que repetirlo si cambian los documentos
 python -m ingest.ingest
 
 # 4. Una consulta de un área y una de dos
@@ -205,9 +206,10 @@ flowchart LR
 | Llamada repetida | Misma herramienta y mismos argumentos | Dar vueltas sin avanzar |
 | Error fatal | Clave inválida, server caído | Insistir en lo que no se arregla |
 
-Se controla antes de cada llamada. Con varias áreas se reserva una llamada para el merge y el resto se reparte. Los errores
-pasajeros (429, 5xx, timeout) se reintentan; los argumentos inválidos vuelven al modelo; un «no encontrado» es un
-resultado, no un error. Un corte da un mensaje fijo que cuenta también los tickets que sí se crearon.
+Se controla antes de cada llamada. Con varias áreas se reservan una llamada y hasta 10 s para el merge, y el resto se
+reparte. Los errores pasajeros (408, 409, 429, 5xx, timeout) se reintentan, con la espera que pida el proveedor si entra en
+el tiempo que queda; los argumentos inválidos vuelven al modelo; un «no encontrado» es un resultado, no un error. Un corte
+da un mensaje fijo que cuenta también los tickets que sí se crearon.
 
 **Los límites están holgados a propósito.** En la corrida final lo máximo fue 8 llamadas, USD 0,0033 y 7,0 s, y ninguna
 consulta se cortó. El detalle está en [`docs/iteration-log.md`](docs/iteration-log.md#límites-por-consulta-se-mantienen).
@@ -400,14 +402,18 @@ Para leerlas: `observations` está en orden de inicio y `parentObservationId` ar
 **Seguridad y datos**
 - `--user` simula una sesión: no autentica a nadie.
 - A Langfuse llegan el texto de la consulta y el de la respuesta. Se tapan emails y claves, no otros datos personales.
-- Las consultas guardadas para reanudar no se borran nunca. Quedan en `CHECKPOINTS_DB`, con permisos 600.
+- Las consultas guardadas para reanudar no se borran nunca. Quedan en `CHECKPOINTS_DB`. Esa base y la de tickets, que
+  guardan emails y reclamos sin cifrar, tienen permisos 600.
 
 **Costo y tiempo**
 - El costo puede pasarse del límite por las llamadas en curso, porque se controla antes de cada una.
-- Una llamada que se corta sin respuesta puede haberse cobrado, y no se cuenta.
+- Una llamada que se corta sin respuesta puede haberse cobrado, y no se cuenta. Un rechazo del modelo se cuenta siempre,
+  aunque algunos no se facturan.
 - En secuencia, el tiempo disponible se divide entre las áreas: una rama puede cortarse antes que en paralelo.
 
 **Operación**
+- Si cambian los documentos, o si la ingesta se corta, el programa sale con 2 y pide repetirla: `python -m ingest.ingest`. No
+  se actualiza sola.
 - Si algo falla al arrancar, por ejemplo el server de tickets, el programa sale con 1 y sin JSON.
 - `trace_id` es `null` sin claves de Langfuse. Si Langfuse no responde, el ID sale igual, pero la traza puede no existir o
   estar incompleta. Una consulta que empezó sin claves y se reanuda con ellas tiene traza solo desde ahí.
