@@ -4,17 +4,23 @@ El modelo solo enumera lo que falta, lo que contradice y lo que agrega. Si es co
 falta ni contradice nada. Así un veredicto nunca es incoherente con sus motivos.
 """
 
+import asyncio
 import json
+import random
 from dataclasses import dataclass, field
+from typing import Any
 
-from openai import APIStatusError, AsyncOpenAI
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 
 from desk.config import ConfigError, Settings
 from desk.pricing import estimate_cost
 from desk.prompts import load_prompt
 
 PROMPT_VERSION = "judge_v1"
-_ATTEMPTS = 2  # el intento y un reintento si la salida no sirve
+_OUTPUT_ATTEMPTS = 2  # el intento y un reintento si la salida no sirve
+_CALL_ATTEMPTS = 3  # por cada uno, si el proveedor falla con algo pasajero
+_BASE_DELAY_S = 1.0
+JUDGE_TIMEOUT_S = 120.0  # razona antes de contestar: no usa el límite de los agentes
 _MAX_OUTPUT_TOKENS = 4000  # incluye lo que razona
 REASONING_EFFORT = "medium"
 
@@ -46,11 +52,25 @@ class JudgeError(Exception):
 def make_judge_client(settings: Settings) -> AsyncOpenAI:
     if not settings.openai_api_key:
         raise ConfigError("falta OPENAI_API_KEY para el juez (definila en .env, o usá --no-judge)")
-    # Los errores transitorios los reintenta el SDK, con backoff.
-    return AsyncOpenAI(
-        api_key=settings.openai_api_key, max_retries=settings.api_max_retries,
-        timeout=settings.request_timeout_s,
-    )
+    # max_retries=0: los reintentos del SDK no se ven y su costo no se podría contar.
+    return AsyncOpenAI(api_key=settings.openai_api_key, max_retries=0, timeout=JUDGE_TIMEOUT_S)
+
+
+def _is_transient(error: Exception) -> bool:
+    if isinstance(error, APIStatusError):
+        return error.status_code == 429 or error.status_code >= 500
+    return isinstance(error, APIConnectionError)  # incluye el timeout
+
+
+async def _create(client: AsyncOpenAI, request: dict, sleep) -> Any:
+    """Una respuesta del proveedor. Si se corta sin respuesta, pudo cobrarse igual y no hay cómo saberlo."""
+    for attempt in range(1, _CALL_ATTEMPTS + 1):
+        try:
+            return await client.responses.create(**request)
+        except Exception as e:
+            if not _is_transient(e) or attempt == _CALL_ATTEMPTS:
+                raise
+        await sleep(_BASE_DELAY_S * 2 ** (attempt - 1) + random.uniform(0, _BASE_DELAY_S))
 
 
 def _parse(response) -> Verdict:
@@ -73,19 +93,21 @@ def _parse(response) -> Verdict:
 
 async def judge_answer(
     query: str, expected_answer: str, answer: str, settings: Settings, *, client: AsyncOpenAI | None = None,
+    sleep=asyncio.sleep,
 ) -> tuple[Verdict, float]:
     """El veredicto y su costo en USD, con los reintentos. Lanza JudgeError si no se pudo obtener."""
     client = client or make_judge_client(settings)
     content = {"consulta": query, "respuesta_esperada": expected_answer, "respuesta": answer}
+    request = {
+        "model": settings.judge_model, "instructions": load_prompt(PROMPT_VERSION).system,
+        "input": json.dumps(content, ensure_ascii=False), "reasoning": {"effort": REASONING_EFFORT},
+        "max_output_tokens": _MAX_OUTPUT_TOKENS, "store": False,
+        "text": {"format": {"type": "json_schema", "name": "veredicto", "schema": _SCHEMA, "strict": True}},
+    }
     cost_usd, error = 0.0, ""
-    for _ in range(_ATTEMPTS):
+    for _ in range(_OUTPUT_ATTEMPTS):
         try:
-            response = await client.responses.create(
-                model=settings.judge_model, instructions=load_prompt(PROMPT_VERSION).system,
-                input=json.dumps(content, ensure_ascii=False), reasoning={"effort": REASONING_EFFORT},
-                max_output_tokens=_MAX_OUTPUT_TOKENS, store=False,
-                text={"format": {"type": "json_schema", "name": "veredicto", "schema": _SCHEMA, "strict": True}},
-            )
+            response = await _create(client, request, sleep)
             if response.usage:
                 cost_usd += estimate_cost(
                     settings.judge_model, response.usage.input_tokens, response.usage.output_tokens
@@ -99,3 +121,9 @@ async def judge_answer(
         except ValueError as e:
             error = str(e)
     raise JudgeError(f"salida inválida del juez: {error}", cost_usd)
+
+
+async def check_judge(settings: Settings, client: AsyncOpenAI) -> float:
+    """Prueba que el juez conteste, con el mismo pedido que en los casos. Devuelve el costo o lanza JudgeError."""
+    _, cost_usd = await judge_answer("¿Abre hoy?", "Sí.", "Sí.", settings, client=client)
+    return cost_usd

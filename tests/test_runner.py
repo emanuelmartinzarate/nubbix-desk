@@ -18,7 +18,8 @@ from desk.prompts import load_prompt
 from desk.tracing import NO_TRACES
 from evals import runner
 from evals.judge import JudgeError, Verdict
-from evals.report import percentile, summarize, to_markdown
+from evals.report import compare, percentile, to_markdown
+from evals.report import summarize as summarize_run
 from evals.runner import Run, Shared, load_cases, make_jobs, run_jobs
 from evals.scoring import EMPLOYEE
 from fakes import create, routed, text, tool
@@ -27,6 +28,12 @@ from mcp_server.store import TicketStore
 OK = Verdict(True, [], [])
 CASES = {case["id"]: case for case in load_cases()}
 COST = 0.001  # cada llamada al modelo
+
+
+def summarize(records, system, cases=None, repeat=1):
+    """El resumen, con todo lo pedido ejecutado salvo que se diga otra cosa."""
+    planned = cases or len({r["id"] for r in records})
+    return summarize_run(records, system, planned_cases=planned, repeat=repeat)
 
 
 class CaseLLM:
@@ -137,6 +144,14 @@ async def test_la_ruta_mal_falla_el_completo_pero_no_el_comun(evaluate):
     assert (miss["expected"], miss["obtained"], miss["count"]) == ("HR", "Finance", 1)
 
 
+async def test_fuera_de_alcance_mal_ruteado_que_igual_declina(evaluate):
+    """El grafo falla el completo, pero la respuesta vale lo mismo que la del agente único."""
+    llm = CaseLLM({("q37", "router"): [routed("HR")]})
+    run = await evaluate(["q37"], systems=("graph", "handwritten"), llm=llm)
+    success = {r["system"]: (r["success"], r["common_success"]) for r in run.records}
+    assert success == {"graph": (False, True), "handwritten": (True, True)}
+
+
 async def test_el_router_que_falla_cuenta_como_error_de_ruta(evaluate):
     run = await evaluate(["q01"], llm=CaseLLM({("q01", "router"): [text("{")]}))
     assert run.records[0]["checks"]["route"] is False
@@ -202,6 +217,11 @@ async def test_un_server_que_no_arranca_es_un_caso_fallado(evaluate):
     assert second["success"]
     total = summarize(run.records, "graph")["total"]
     assert (total["cases"], total["success"], total["routing"]) == (2, 1, 1)
+    # Sin medición: no baja los promedios, y se dice sobre cuántos son.
+    assert (first["steps"], first["cost_usd"], first["latency_s"]) == (None, None, None)
+    assert total["measured"] == 1 and total["steps_mean"] == second["steps"]
+    assert total["cost_mean_usd"] == pytest.approx(second["cost_usd"])
+    assert total["latency_p50_s"] == second["latency_s"]
 
 
 async def test_un_server_que_se_cae_en_el_medio(evaluate):
@@ -258,6 +278,19 @@ async def test_un_caso_colgado_se_corta(evaluate, monkeypatch):
     assert not record["success"] and "0.05 s" in record["reasons"][0]
 
 
+@pytest.mark.parametrize("system", ["graph", "handwritten"])
+async def test_un_caso_colgado_conserva_su_traza(system, evaluate, monkeypatch):
+    class Traced(type(NO_TRACES)):
+        def new_trace_id(self):
+            return "b" * 32
+
+    monkeypatch.setattr(runner, "CASE_TIMEOUT_S", 0.05)
+    llm = CaseLLM()
+    llm.on_call = lambda: asyncio.sleep(5)
+    [record] = (await evaluate(["q01"], systems=(system,), llm=llm, tracer=Traced())).records
+    assert record["trace_id"] == "b" * 32 and record["error"] and record["latency_s"] > 0
+
+
 # Juez.
 
 
@@ -286,8 +319,37 @@ async def test_el_error_del_juez_se_informa_aparte(evaluate):
 
 
 async def test_sin_juez_solo_quedan_los_controles(evaluate):
-    [record] = (await evaluate(["q01"], judge=None)).records
-    assert record["success"] and record["verdict"] is None and record["judge_error"] is None
+    run = await evaluate(["q01"], judge=None)
+    [record] = run.records
+    assert record["success"] is record["common_success"] is None and record["checks_passed"]
+    assert record["verdict"] is None and record["judge_error"] is None
+    total = summarize(run.records, "graph")["total"]
+    assert total["success"] is total["common_success"] is None and total["checks_passed"] == 1
+
+
+async def broken_judge(*_):
+    raise JudgeError("caído", 0.0)
+
+
+@pytest.mark.parametrize("cases", [3, 5])
+async def test_tres_errores_seguidos_del_juez_paran_la_corrida(cases, evaluate):
+    run = await evaluate(list(CASES)[:cases], judge=broken_judge)
+    assert len(run.records) == 3 and "3 veces seguidas" in run.incomplete
+
+
+async def test_un_error_suelto_del_juez_no_la_para(evaluate):
+    calls = []
+
+    async def flaky(*_):
+        calls.append(1)
+        if len(calls) % 3:
+            raise JudgeError("caído")
+        return OK, 0.0
+
+    run = await evaluate(list(CASES)[:6], judge=flaky)
+    assert len(run.records) == 6 and run.incomplete is None
+    summary = summarize(run.records, "graph")
+    assert summary["by_type"]["hr"]["judge_errors"] == summary["total"]["judge_errors"] == 4
 
 
 # Costo, repeticiones y trazas.
@@ -325,10 +387,44 @@ async def test_repeticiones_con_media_y_rango(evaluate):
         return next(answers), 0.0
 
     run = await evaluate(["q01"], judge=alternate, repeat=2)
-    summary = summarize(run.records, "graph")
+    summary = summarize(run.records, "graph", repeat=2)
     assert summary["total"]["cases"] == 2
     assert summary["repetitions"]["success"] == {"mean": 0.5, "min": 0.0, "max": 1.0}
     assert summary["repetitions"]["routing"] == {"mean": 1.0, "min": 1.0, "max": 1.0}
+
+
+async def test_el_rango_es_solo_de_repeticiones_completas(evaluate):
+    # Alcanza para la primera repetición (2 casos) y un caso de la segunda.
+    run = await evaluate(["q01", "q02"], repeat=3, eval_max_cost_usd=0.0092)
+    assert len(run.records) == 3
+    stats = summarize(run.records, "graph", cases=2, repeat=3)["repetitions"]
+    assert (stats["planned"], stats["complete"]) == (3, 1)
+    assert stats["success"] == {"mean": 1.0, "min": 1.0, "max": 1.0}
+    assert [(r["repetition"], r["cases"], r["complete"]) for r in stats["runs"]] == [(1, 2, True), (2, 1, False)]
+    first = stats["runs"][0]
+    assert first["steps_mean"] == 3 and first["cost_total_usd"] == pytest.approx(6 * COST)
+    assert first["latency_p50_s"] > 0
+
+
+async def test_sin_ninguna_repeticion_completa_no_hay_rango(evaluate):
+    run = await evaluate(["q01", "q02"], repeat=2, eval_max_cost_usd=0.001)
+    stats = summarize(run.records, "graph", cases=2, repeat=2)["repetitions"]
+    assert stats["complete"] == 0 and stats["success"] is None and stats["routing"] is None
+
+
+def test_se_alterna_cual_sistema_va_primero():
+    cases, both = [CASES["q01"], CASES["q02"]], ("graph", "handwritten")
+    order = [(j.repetition, j.case["id"], j.system) for j in make_jobs(cases, both, 2)]
+    assert [system for _, _, system in order[::2]] == ["graph", "handwritten", "handwritten", "graph"]
+    assert len(set(order)) == 8
+
+
+async def test_la_comparacion_usa_los_casos_que_corrieron_los_dos(evaluate):
+    # El tope corta después del tercero: q02 lo corrió uno solo.
+    run = await evaluate(["q01", "q02"], systems=("graph", "handwritten"), eval_max_cost_usd=0.006)
+    assert len(run.records) == 3
+    comparison = compare(run.records, ["graph", "handwritten"])
+    assert {name: m["cases"] for name, m in comparison.items()} == {"graph": 1, "handwritten": 1}
 
 
 async def test_notas_en_langfuse(evaluate):
@@ -359,7 +455,10 @@ def test_percentiles():
 def cli(settings, index, embedder, monkeypatch, tmp_path):
     """Corre `main` y devuelve el código de salida y los dos archivos."""
 
-    def go(*argv, llm=None, judge=approve_all, **overrides):
+    async def ready_judge():
+        return 0.0
+
+    def go(*argv, llm=None, judge=approve_all, check=ready_judge, **overrides):
         ready = dataclasses.replace(
             settings, **{"anthropic_api_key": "sk-ant-secreta", "openai_api_key": "sk-oai-secreta", **overrides}
         )
@@ -367,7 +466,8 @@ def cli(settings, index, embedder, monkeypatch, tmp_path):
         def fake_shared(_settings, *, with_judge, parallel):
             return Shared(
                 settings=ready, llm=llm or CaseLLM(), index=index, embedder=embedder, tracer=NO_TRACES,
-                judge=judge if with_judge else None, open_tickets=local_tickets, parallel=parallel,
+                judge=judge if with_judge else None, check_judge=check if with_judge else None,
+                open_tickets=local_tickets, parallel=parallel,
             )
 
         monkeypatch.setattr(runner, "load_settings", lambda: ready)
@@ -409,7 +509,53 @@ def test_nombre_segun_sistema_y_modo(argv, suffix, cli, capsys):
 def test_sin_juez_la_tabla_no_habla_de_exito(cli, capsys):
     _, [_, table_file] = cli("--system", "both", "--limit", "1", "--repeat", "2", "--no-judge")
     table = table_file.read_text()
-    assert "Corrida sin juez" in table and "Controles, sin la ruta" in table and "Éxito" not in table
+    [full, common] = [line for line in table.splitlines() if line.startswith(("| Éxito", "| **Éxito"))][:2]
+    assert full == "| Éxito completo | sin juez | sin juez |"
+    assert common == "| **Éxito común, sin mirar la ruta** | sin juez | sin juez |"
+    assert "| Controles de código (no es una tasa de éxito) | 2/2 (100%) | 2/2 (100%) |" in table
+    assert "| Éxito completo | sin juez |\n" in table
+
+
+def test_la_prueba_previa_corta_antes_de_pagar_los_agentes(cli, capsys):
+    async def denied():
+        raise JudgeError("falló la llamada al juez: AuthenticationError (HTTP 401)")
+
+    llm, calls = CaseLLM(), []
+
+    async def count():
+        calls.append(1)
+
+    llm.on_call = count
+    code, files = cli("--system", "graph", "--limit", "1", llm=llm, check=denied)
+    message = capsys.readouterr().err
+    assert code == 2 and not files and not calls
+    for content in ("HTTP 401", "OPENAI_API_KEY", ".env", "--no-judge"):
+        assert content in message
+
+
+def test_el_costo_de_la_prueba_previa_se_cuenta(cli, capsys):
+    async def paid():
+        return 0.5
+
+    _, [data_file, _] = cli("--system", "graph", "--limit", "1", check=paid)
+    data = json.loads(data_file.read_text())
+    assert data["judge_check_usd"] == 0.5 and data["spent_usd"] > 0.5
+
+
+def test_la_tabla_dice_modelos_medicion_y_maximo(cli, capsys):
+    _, [data_file, table_file] = cli("--system", "both", "--limit", "2", "--repeat", "2")
+    table = table_file.read_text()
+    assert "agente único `claude-haiku-5-5`" in table
+    assert "p50 / máx. (s)" in table and "Latencia p50 / p95 (s)" in table and "(n=4)" in table
+    assert "| 1 | sí | 2 |" in table and "no pudo contarse" in table
+    alone = json.loads(data_file.read_text())["config"]["models"]
+    assert set(alone) == {"router", "especialistas", "merge", "agente único", "juez"}
+
+
+def test_la_corrida_incompleta_de_los_dos_dice_que_compara(cli, capsys):
+    _, [_, table_file] = cli("--system", "both", "--concurrency", "1", eval_max_cost_usd=0.006)
+    table = table_file.read_text()
+    assert "corrida quedó incompleta" in table and "solo los casos que corrieron los dos sistemas (1)" in table
 
 
 def test_filtro_por_tipo(cli, capsys):
@@ -436,6 +582,14 @@ def test_ctrl_c_guarda_lo_hecho(cli, capsys):
     code, [data_file, _] = cli("--system", "graph", "--concurrency", "1", llm=llm)
     data = json.loads(data_file.read_text())
     assert code == 1 and len(data["cases"]) == 1 and "interrumpi" in data["incomplete_reason"]
+
+
+def test_las_repeticiones_a_medias_se_dicen(cli, capsys):
+    _, [_, table_file] = cli(
+        "--system", "graph", "--limit", "2", "--repeat", "3", "--concurrency", "1", eval_max_cost_usd=0.0092
+    )
+    table = table_file.read_text()
+    assert "corrieron todos los casos (1). Excluidas: 2." in table and "| 2 | no | 1 |" in table
 
 
 def test_un_defecto_del_runner_guarda_lo_ya_pagado(cli, capsys, monkeypatch):
@@ -492,7 +646,8 @@ def test_sin_clave_del_juez_no_arranca(settings, monkeypatch, capsys):
 def test_los_textos_del_modelo_no_rompen_la_tabla():
     record = {
         "id": "q01", "repetition": 1, "system": "graph", "type": "hr", "route": ["HR"], "expected_route": ["HR"],
-        "checks": {}, "success": False, "common_success": False, "steps": 1, "cost_usd": 0.0, "latency_s": 1.0,
+        "checks": {}, "checks_passed": True, "common_checks_passed": True, "success": False, "common_success": False,
+        "steps": 1, "cost_usd": 0.0, "latency_s": 1.0,
         "judge_cost_usd": 0.0, "judge_error": None, "stop_reason": "respuesta", "unapproved_tickets": 0,
         "confirm": None, "confirmations": 0, "approved": 0, "tickets_created": [], "extra_tools": [],
         "verdict": {"unsupported": ["uno | dos\ntres"]}, "reasons": ["a | b\nc"], "trace_id": None,
@@ -504,6 +659,6 @@ def test_los_textos_del_modelo_no_rompen_la_tabla():
     }
     table = to_markdown({
         "config": config, "complete": True, "incomplete_reason": None, "cases": [record],
-        "summary": {"graph": summarize([record], "graph")},
+        "summary": {"graph": summarize([record], "graph")}, "comparison": compare([record], ["graph"]),
     })
     assert r"a \| b c" in table and r"uno \| dos tres" in table

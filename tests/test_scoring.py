@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 
 from desk.result import DeskResult
-from evals.scoring import new_tickets, score_code, score_route
+from evals.scoring import common_checks, new_tickets, score_code, score_route
 from evals.ticket_db import CREATED_AT, seed, snapshot
 from fakes import USER
 from mcp_server.store import TicketStore
@@ -80,6 +80,17 @@ def test_fuera_de_alcance_segun_el_sistema():
     assert not failed(OUT, cut)
     assert failed(OUT, dataclasses.replace(answered, route=[])) == {"stop"}
     assert not failed(OUT, answered, system="handwritten")
+
+
+@pytest.mark.parametrize(("which", "stop_reason", "ok"), [
+    (OUT, "respuesta", True), (OUT, "fuera_de_alcance", True), (OUT, "max_pasos", False),
+    (case(), "respuesta", True), (case(), "fuera_de_alcance", False),
+])
+@pytest.mark.parametrize("system", ["graph", "handwritten"])
+def test_los_controles_comunes_son_iguales_para_los_dos(which, stop_reason, ok, system):
+    answer = result(stop_reason=stop_reason, route=["HR"])
+    checks = common_checks(which, answer, score_code(which, answer, SEED, SEED, 0, system=system))
+    assert checks == {"tools": True, "stop": ok, "db": True, "confirmation": True}
 
 
 def test_ticket_aprobado():

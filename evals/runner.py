@@ -8,13 +8,16 @@ Cada caso usa su propia base de tickets, con la semilla, y su propio server MCP;
 embeddings se cargan una sola vez. Un caso que falla, tarda demasiado o pierde su server cuenta como fallado y la
 corrida sigue.
 
+Con juez, primero se prueba que conteste: si no, no se paga ningún agente. Tres errores seguidos del juez paran la
+corrida, que queda incompleta.
+
 EVAL_MAX_COST_USD es el tope de toda la corrida: agentes, juez y repeticiones. Al alcanzarlo no empieza ningún
 caso más; los que estaban en curso terminan, así que se puede pasar por el costo de esos.
 
 La latencia solo vale con `--concurrency 1`: las búsquedas comparten un bloqueo.
 
 Escribe evals/results/<fecha>_<sistema>_<modo>.{json,md}. Códigos de salida: 0 si la corrida quedó completa (aunque
-haya casos fallados), 1 si quedó incompleta, 2 por uso o configuración.
+haya casos fallados), 1 si quedó incompleta, 2 por uso, configuración o si el juez no contesta (sin archivos).
 """
 
 import argparse
@@ -28,7 +31,7 @@ import sys
 import tempfile
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -48,9 +51,9 @@ from desk.rag.index_store import Index, IndexMismatchError, IndexNotFoundError, 
 from desk.result import DeskResult
 from desk.tracing import Tracer, make_tracer
 from evals.judge import PROMPT_VERSION as JUDGE_PROMPT
-from evals.judge import REASONING_EFFORT, JudgeError, Verdict, judge_answer, make_judge_client
-from evals.report import SYSTEM_NAMES, route_name, summarize, to_markdown
-from evals.scoring import EMPLOYEE, new_tickets, score_code
+from evals.judge import REASONING_EFFORT, JudgeError, Verdict, check_judge, judge_answer, make_judge_client
+from evals.report import SYSTEM_NAMES, compare, route_name, summarize, to_markdown
+from evals.scoring import EMPLOYEE, common_checks, new_tickets, score_code
 from evals.ticket_db import seed, snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +62,8 @@ RESULTS_DIR = ROOT / "evals" / "results"
 TYPES = ("hr", "it", "finance", "ticket_create", "ticket_status", "cross_domain", "out_of_scope")
 # Red de seguridad para algo colgado. El límite de cada consulta es MAX_SECONDS, y lo aplica el agente.
 CASE_TIMEOUT_S = 180.0
+_JUDGE_ERRORS_IN_A_ROW = 3  # con tantos, el juez no está andando
+_FLUSH_TIMEOUT_S = 30.0  # son las trazas de muchas consultas
 _PARTIAL_KEY = re.compile(r"\b[sp]k-[\w*-]{6,}")  # los proveedores repiten la clave a medio tapar
 
 # (consulta, respuesta esperada, respuesta) → veredicto y costo
@@ -77,6 +82,7 @@ class Shared:
     judge: Judge | None
     open_tickets: Callable[[Path], AbstractAsyncContextManager] = TicketClient
     parallel: bool = True
+    check_judge: Callable[[], Awaitable[float]] | None = None  # la prueba previa: devuelve su costo
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,8 @@ class Run:
     records: list[dict] = field(default_factory=list)
     spent_usd: float = 0.0
     incomplete: str | None = None
+    judge_check_usd: float = 0.0
+    judge_errors_in_a_row: int = 0
 
 
 @dataclass
@@ -103,11 +111,36 @@ class _Outcome:
     error: str | None = None
     confirmations: int = 0
     approved: int = 0
-    steps: int = 0  # llamadas al modelo que respondieron
-    cost_usd: float = 0.0
-    latency_s: float = 0.0
+    # None: el caso no llegó a empezar.
+    steps: int | None = None  # llamadas al modelo que respondieron
+    cost_usd: float | None = None
+    latency_s: float | None = None
+    trace_id: str | None = None
     before: list[dict] = field(default_factory=list)
     after: list[dict] = field(default_factory=list)
+
+    @contextlib.contextmanager
+    def measured(self) -> Iterator[None]:
+        """Lo que tarda el sistema en contestar, también si se corta."""
+        self.steps, self.cost_usd, start = 0, 0.0, time.perf_counter()
+        try:
+            yield
+        finally:
+            self.latency_s = time.perf_counter() - start
+
+
+class _CaseTracer:
+    """El tracer compartido, que además anota la traza del caso: si se corta, no hay resultado que la diga."""
+
+    def __init__(self, tracer: Tracer, outcome: _Outcome):
+        self._tracer, self._outcome = tracer, outcome
+
+    def new_trace_id(self) -> str | None:
+        self._outcome.trace_id = self._tracer.new_trace_id()
+        return self._outcome.trace_id
+
+    def __getattr__(self, name: str):
+        return getattr(self._tracer, name)
 
 
 class _MeteredLLM:
@@ -130,15 +163,18 @@ def load_cases(kind: str | None = None, limit: int | None = None) -> list[dict]:
 
 
 def make_jobs(cases: list[dict], systems: tuple[str, ...], repeat: int) -> list[Job]:
-    """Los sistemas se alternan caso por caso: una demora del proveedor les toca a los dos."""
-    return [Job(n, system, case) for n in range(1, repeat + 1) for case in cases for system in systems]
+    """Los sistemas van caso por caso, y se turnan para ir primero: una demora del proveedor les toca a los dos."""
+    return [
+        Job(n + 1, system, case)
+        for n in range(repeat) for i, case in enumerate(cases)
+        for system in (systems if (n + i) % 2 == 0 else systems[::-1])
+    ]
 
 
 async def _ask_graph(case: dict, deps: Deps, db: Path, parallel: bool, outcome: _Outcome) -> None:
     async with AsyncSqliteSaver.from_conn_string(str(db)) as saver:
         await saver.setup()
-        start = time.perf_counter()
-        try:
+        with outcome.measured():
             result = await run_query(case["query"], EMPLOYEE, deps, saver, parallel=parallel)
             while result.stop_reason == "pendiente_confirmacion":
                 outcome.confirmations += 1
@@ -149,8 +185,6 @@ async def _ask_graph(case: dict, deps: Deps, db: Path, parallel: bool, outcome: 
                     result.thread_id, EMPLOYEE, approve, deps, saver, confirmation_id=pending.id
                 )
             outcome.result = result
-        finally:
-            outcome.latency_s = time.perf_counter() - start
 
 
 async def _ask_handwritten(case: dict, deps: Deps, outcome: _Outcome) -> None:
@@ -160,11 +194,8 @@ async def _ask_handwritten(case: dict, deps: Deps, outcome: _Outcome) -> None:
         outcome.approved += approve
         return approve
 
-    start = time.perf_counter()
-    try:
+    with outcome.measured():
         outcome.result = await run_handwritten(case["query"], EMPLOYEE, deps, confirm)
-    finally:
-        outcome.latency_s = time.perf_counter() - start
 
 
 async def _ask(job: Job, shared: Shared, run: Run, folder: Path, outcome: _Outcome) -> None:
@@ -172,7 +203,8 @@ async def _ask(job: Job, shared: Shared, run: Run, folder: Path, outcome: _Outco
     async with shared.open_tickets(folder / "tickets.db") as tickets:
         deps = Deps(
             settings=shared.settings, llm=_MeteredLLM(shared.llm, run, outcome), index=shared.index,
-            embedder=shared.embedder, tickets=tickets, tracer=shared.tracer,
+            embedder=shared.embedder, tickets=tickets,
+            tracer=_CaseTracer(shared.tracer, outcome),
         )
         async with asyncio.timeout(CASE_TIMEOUT_S) as limit:
             try:
@@ -238,11 +270,12 @@ async def _evaluate(job: Job, shared: Shared, run: Run) -> dict:
     outcome = await _execute(job, shared, run)
     result = outcome.result
     created = new_tickets(outcome.before, outcome.after)
-    checks = {}
+    checks, common = {}, {}
     if result:
         checks = score_code(
             case, result, outcome.before, outcome.after, outcome.confirmations, system=job.system
         )
+        common = common_checks(case, result, checks)
     record = {
         "id": case["id"], "repetition": job.repetition, "system": job.system, "type": case["type"],
         "query": case["query"], "confirm": case["confirm"],
@@ -251,27 +284,34 @@ async def _evaluate(job: Job, shared: Shared, run: Run) -> dict:
         "expected_tools": case["expected_tools"], "tools_used": result.tools_used if result else [],
         "extra_tools": [t for t in result.tools_used if t not in case["expected_tools"]] if result else [],
         "stop_reason": result.stop_reason if result else None,
-        "steps": outcome.steps, "cost_usd": round(outcome.cost_usd, 8), "latency_s": round(outcome.latency_s, 3),
+        "steps": outcome.steps,
+        "cost_usd": None if outcome.cost_usd is None else round(outcome.cost_usd, 8),
+        "latency_s": None if outcome.latency_s is None else round(outcome.latency_s, 3),
         "confirmations": outcome.confirmations, "approved": outcome.approved,
         "expected_category": case["expected_category"], "tickets_created": created,
         "unapproved_tickets": max(0, len(created) - outcome.approved),
         "checks": checks, "verdict": None, "judge_error": None, "judge_cost_usd": 0.0, "error": outcome.error,
-        "trace_id": result.trace_id if result else None, "thread_id": result.thread_id if result else None,
+        "trace_id": outcome.trace_id, "thread_id": result.thread_id if result else None,
     }
     if shared.judge and result:
         # También si falló un control: hace falta para el éxito común y para auditar al juez.
         try:
             verdict, cost = await shared.judge(case["query"], case["expected_answer"], result.answer)
             record["verdict"] = asdict(verdict)
+            run.judge_errors_in_a_row = 0
         except Exception as e:
             cost = e.cost_usd if isinstance(e, JudgeError) else 0.0
             record["judge_error"] = str(e) if isinstance(e, JudgeError) else f"{type(e).__name__}: {e}"
+            run.judge_errors_in_a_row += 1
         record["judge_cost_usd"] = round(cost, 8)
         run.spent_usd += cost
     answered = result is not None and outcome.error is None
-    right = shared.judge is None or bool(record["verdict"] and record["verdict"]["correct"])
-    record["success"] = answered and right and all(checks.values())
-    record["common_success"] = answered and right and all(ok for name, ok in checks.items() if name != "route")
+    record["checks_passed"] = answered and all(checks.values())
+    record["common_checks_passed"] = answered and all(common.values())
+    right = bool(record["verdict"] and record["verdict"]["correct"])
+    # Sin juez no se sabe si la respuesta estuvo bien: no es ni éxito ni fracaso.
+    record["success"] = record["checks_passed"] and right if shared.judge else None
+    record["common_success"] = record["common_checks_passed"] and right if shared.judge else None
     record["reasons"] = _reasons(case, record)
     if "route" in checks:
         shared.tracer.score(record["trace_id"], "routing", checks["route"])
@@ -285,16 +325,18 @@ async def run_jobs(jobs: list[Job], shared: Shared, concurrency: int, run: Run) 
     pending, cap = deque(jobs), shared.settings.eval_max_cost_usd
 
     async def worker() -> None:
-        while pending:
+        while pending and not run.incomplete:
             if run.spent_usd >= cap:
                 run.incomplete = f"se alcanzó EVAL_MAX_COST_USD (USD {cap:g})"
                 return
             job = pending.popleft()
             record = await _evaluate(job, shared, run)
             run.records.append(record)
+            if run.judge_errors_in_a_row >= _JUDGE_ERRORS_IN_A_ROW:
+                run.incomplete = run.incomplete or f"el juez falló {_JUDGE_ERRORS_IN_A_ROW} veces seguidas"
             _say(
                 f"[{len(run.records)}/{len(jobs)}] {job.system} {record['id']} "
-                f"{'ok' if record['success'] else 'FALLA: ' + '; '.join(record['reasons'])}"
+                f"{'FALLA: ' + '; '.join(record['reasons']) if record['reasons'] else 'ok'}"
             )
 
     async with asyncio.TaskGroup() as group:
@@ -302,11 +344,23 @@ async def run_jobs(jobs: list[Job], shared: Shared, concurrency: int, run: Run) 
             group.create_task(worker())
 
 
+async def _start(jobs: list[Job], shared: Shared, concurrency: int, run: Run) -> JudgeError | None:
+    """Prueba el juez y corre los casos. Devuelve el error si el juez no anda: entonces no corrió ninguno."""
+    if shared.check_judge:
+        try:
+            run.judge_check_usd = await shared.check_judge()
+        except JudgeError as e:
+            return e
+        run.spent_usd += run.judge_check_usd
+    await run_jobs(jobs, shared, concurrency, run)
+    return None
+
+
 def open_shared(settings: Settings, *, with_judge: bool, parallel: bool) -> Shared:
     """Valida la configuración antes de cargar el modelo de embeddings."""
     if not settings.anthropic_api_key:
         raise ConfigError("falta ANTHROPIC_API_KEY (definila en .env)")
-    judge = None
+    judge = check = None
     if with_judge:
         if settings.judge_model not in load_pricing_table():
             raise ConfigError(f"JUDGE_MODEL sin precio en pricing.yaml: {settings.judge_model}")
@@ -315,12 +369,15 @@ def open_shared(settings: Settings, *, with_judge: bool, parallel: bool) -> Shar
         async def judge(query: str, expected: str, answer: str) -> tuple[Verdict, float]:
             return await judge_answer(query, expected, answer, settings, client=client)
 
+        async def check() -> float:
+            return await check_judge(settings, client)
+
     index = open_index(settings.index_dir, settings.local_embedding_model)
     embedder = get_embedder(settings)
     embedder.embed_query("vacaciones")  # la primera es más lenta y no tiene que pagarla ningún caso
     return Shared(
         settings=settings, llm=AnthropicClient(settings.anthropic_api_key), index=index, embedder=embedder,
-        tracer=make_tracer(settings), judge=judge, parallel=parallel,
+        tracer=make_tracer(settings), judge=judge, parallel=parallel, check_judge=check,
     )
 
 
@@ -339,15 +396,19 @@ def _git(*args: str) -> str | None:
 def _config(args: argparse.Namespace, settings: Settings, systems: tuple[str, ...], mode: str) -> dict:
     # Los resultados de otras corridas no cambian lo que se mide.
     changes = _git("status", "--porcelain", "--", ".", ":(exclude)evals/results")
+    models = {
+        "router": settings.router_model, "especialistas": settings.specialist_model, "merge": settings.merge_model,
+    } if "graph" in systems else {}
+    if "handwritten" in systems:
+        models["agente único"] = settings.specialist_model
+    if not args.no_judge:
+        models["juez"] = settings.judge_model
     return {
         "commit": _git("rev-parse", "HEAD") or "desconocido", "dirty_tree": changes is None or bool(changes),
         "systems": list(systems), "mode": mode, "type": args.type, "limit": args.limit, "repeat": args.repeat,
         "concurrency": args.concurrency or settings.eval_concurrency, "judge": not args.no_judge,
         "dataset_sha256": hashlib.sha256(DATASET.read_bytes()).hexdigest(),
-        "models": {
-            "router": settings.router_model, "especialistas": settings.specialist_model,
-            "merge": settings.merge_model, **({} if args.no_judge else {"juez": settings.judge_model}),
-        },
+        "models": models,
         "judge_prompt": None if args.no_judge else JUDGE_PROMPT,
         "judge_effort": None if args.no_judge else REASONING_EFFORT,
         "limits": {
@@ -421,14 +482,15 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigError, IndexNotFoundError, IndexMismatchError) as e:
         _say(f"error: {e}")
         return 2
-    jobs = make_jobs(load_cases(args.type, args.limit), systems, args.repeat)
+    cases = load_cases(args.type, args.limit)
+    jobs = make_jobs(cases, systems, args.repeat)
     started = datetime.now(timezone.utc)
     config = _config(args, settings, systems, mode) | {
         "started_at": started.isoformat(timespec="seconds"), "planned_cases": len(jobs),
     }
-    run, clock = Run(), time.monotonic()
+    run, clock, unusable = Run(), time.monotonic(), None
     try:
-        asyncio.run(run_jobs(jobs, shared, config["concurrency"], run))
+        unusable = asyncio.run(_start(jobs, shared, config["concurrency"], run))
     except* KeyboardInterrupt:
         run.incomplete = "se interrumpió"
     except* Exception as group:  # un defecto del runner: lo ya pagado se guarda igual
@@ -436,16 +498,28 @@ def main(argv: list[str] | None = None) -> int:
         while isinstance(e, ExceptionGroup):  # el TaskGroup envuelve la causa
             e = e.exceptions[0]
         run.incomplete = f"falló el runner: {type(e).__name__}: {e}"
+    if unusable:
+        _say(
+            f"error: el juez no contesta y no se corrió ningún caso: {_scrub(str(unusable), settings)}. Revisá "
+            "OPENAI_API_KEY: si ya está definida en la terminal, esa vale por sobre la de .env. Para correr solo los "
+            "controles de código, usá --no-judge."
+        )
+        return 2
     order = {case["id"]: n for n, case in enumerate(load_cases())}
     records = sorted(run.records, key=lambda r: (r["repetition"], systems.index(r["system"]), order[r["id"]]))
     data = {
         "config": config, "complete": run.incomplete is None, "incomplete_reason": run.incomplete,
-        "spent_usd": round(run.spent_usd, 8), "elapsed_s": round(time.monotonic() - clock, 1),
-        "summary": {system: summarize(records, system) for system in systems}, "cases": records,
+        "spent_usd": round(run.spent_usd, 8), "judge_check_usd": round(run.judge_check_usd, 8),
+        "elapsed_s": round(time.monotonic() - clock, 1),
+        "comparison": compare(records, systems),
+        "summary": {
+            system: summarize(records, system, planned_cases=len(cases), repeat=args.repeat) for system in systems
+        },
+        "cases": records,
     }
     paths = _write(data, settings, f"{started:%Y%m%dT%H%M%SZ}_{args.system}_{mode}")
     with contextlib.suppress(KeyboardInterrupt):
-        shared.tracer.flush()
+        shared.tracer.flush(timeout_s=_FLUSH_TIMEOUT_S)
     if run.incomplete:
         _say(f"corrida INCOMPLETA: {run.incomplete}")
     _say(f"USD {run.spent_usd:.4f} en {data['elapsed_s']} s")

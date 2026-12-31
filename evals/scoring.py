@@ -42,3 +42,14 @@ def score_code(
     checks["db"] = _db_ok(case, tickets_before, tickets_after)
     checks["confirmation"] = confirmations == (1 if case["type"] == "ticket_create" else 0)
     return checks
+
+
+def common_checks(case: dict, result: DeskResult, checks: dict[str, bool]) -> dict[str, bool]:
+    """Los mismos controles para los dos sistemas, a partir de los de `score_code`.
+
+    Sin la ruta. En fuera de alcance vale contestar o cortar: exigir el corte sería mirar la ruta de nuevo. Si la
+    respuesta declinó como corresponde lo decide el juez.
+    """
+    accepted = {"respuesta", "fuera_de_alcance"} if case["type"] == "out_of_scope" else {"respuesta"}
+    common = {name: ok for name, ok in checks.items() if name != "route"}
+    return common | {"stop": result.stop_reason in accepted}

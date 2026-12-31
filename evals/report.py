@@ -1,6 +1,7 @@
 """Resumen y tabla en Markdown de una corrida de evals."""
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 
 SYSTEM_NAMES = {"graph": "Grafo", "handwritten": "Agente único"}
 _FAILED = "(falla)"  # el `stop_reason` de un caso que no llegó a dar un resultado
@@ -31,19 +32,29 @@ def _metrics(records: list[dict], system: str) -> dict:
     """Las métricas de un grupo de casos. Un caso que falló cuenta en `cases` igual que los demás."""
     rejections = [r for r in records if r["confirm"] is False]
     asked = [r for r in rejections if r["confirmations"]]
-    cost = sum(r["cost_usd"] for r in records)
+    # Los que no llegaron a empezar cuentan en las tasas, pero no tienen nada que promediar.
+    measured = [r for r in records if r["latency_s"] is not None]
+    latencies = [r["latency_s"] for r in measured]
+    cost = sum(r["cost_usd"] for r in measured)
+
+    def count(name: str) -> int | None:
+        """Cuántos lo cumplen. None si no se evaluó, que es lo que pasa con el éxito sin juez."""
+        values = [r[name] for r in records]
+        return None if None in values else sum(values)
+
     return {
-        "cases": len(records),
+        "cases": len(records), "measured": len(measured),
         "routing": sum(r["checks"].get("route") is True for r in records) if system == "graph" else None,
-        "success": sum(r["success"] for r in records),
-        "common_success": sum(r["common_success"] for r in records),
+        "success": count("success"), "common_success": count("common_success"),
+        "checks_passed": count("checks_passed"), "common_checks_passed": count("common_checks_passed"),
         "judge_errors": sum(r["judge_error"] is not None for r in records),
-        "steps_mean": _mean([r["steps"] for r in records]),
-        "cost_mean_usd": cost / len(records) if records else None,
+        "steps_mean": _mean([r["steps"] for r in measured]),
+        "cost_mean_usd": cost / len(measured) if measured else None,
         "cost_total_usd": cost,
         "judge_cost_usd": sum(r["judge_cost_usd"] for r in records),
-        "latency_p50_s": percentile([r["latency_s"] for r in records], 50),
-        "latency_p95_s": percentile([r["latency_s"] for r in records], 95),
+        "latency_p50_s": percentile(latencies, 50),
+        "latency_p95_s": percentile(latencies, 95),
+        "latency_max_s": max(latencies, default=None),
         "stop_reasons": dict(Counter(r["stop_reason"] or _FAILED for r in records).most_common()),
         "unapproved_tickets": sum(r["unapproved_tickets"] for r in records),
         "rejections": {
@@ -53,21 +64,40 @@ def _metrics(records: list[dict], system: str) -> dict:
     }
 
 
-def _repetitions(records: list[dict], system: str) -> dict:
-    """Media y rango de cada tasa entre repeticiones."""
+def _repetitions(records: list[dict], system: str, planned_cases: int, repeat: int) -> dict:
+    """Cada repetición, y la media y el rango de las que corrieron todos los casos.
+
+    Una a medias no entra en el rango: tiene otros casos y su tasa no se puede comparar.
+    """
     groups = defaultdict(list)
     for record in records:
         groups[record["repetition"]].append(record)
-    runs = [_metrics(group, system) for group in groups.values()]
-    names = ["success", "common_success", *(["routing"] if system == "graph" else [])]
-    summary: dict = {"count": len(runs)}
-    for name in names if runs else []:
-        rates = [run[name] / run["cases"] for run in runs]
-        summary[name] = {"mean": _mean(rates), "min": min(rates), "max": max(rates)}
+    runs = [
+        {"repetition": n, "complete": len(group) == planned_cases, **_metrics(group, system)}
+        for n, group in sorted(groups.items())
+    ]
+    complete = [run for run in runs if run["complete"]]
+    summary: dict = {"planned": repeat, "complete": len(complete), "runs": runs}
+    for name in ("routing", "success", "common_success"):
+        rates = [run[name] / run["cases"] for run in complete if run[name] is not None]
+        summary[name] = {"mean": _mean(rates), "min": min(rates), "max": max(rates)} if rates else None
     return summary
 
 
-def summarize(records: list[dict], system: str) -> dict:
+def compare(records: list[dict], systems: Sequence[str]) -> dict[str, dict]:
+    """Las métricas de cada sistema, solo con los casos que corrieron todos: si no, no son comparables."""
+    done = [{(r["repetition"], r["id"]) for r in records if r["system"] == name} for name in systems]
+    paired = set.intersection(*done)
+    return {
+        name: _metrics(
+            [r for r in records if r["system"] == name and (r["repetition"], r["id"]) in paired], name
+        )
+        for name in systems
+    }
+
+
+def summarize(records: list[dict], system: str, *, planned_cases: int, repeat: int) -> dict:
+    """`planned_cases`: los que tenía que correr ese sistema en cada una de las `repeat` repeticiones."""
     records = [r for r in records if r["system"] == system]
     misses = defaultdict(list)
     if system == "graph":
@@ -78,7 +108,7 @@ def summarize(records: list[dict], system: str) -> dict:
     return {
         "total": _metrics(records, system),
         "by_type": {kind: _metrics([r for r in records if r["type"] == kind], system) for kind in types},
-        "repetitions": _repetitions(records, system),
+        "repetitions": _repetitions(records, system, planned_cases, repeat),
         "routing_misses": [
             {"expected": expected, "obtained": obtained, "count": len(ids), "ids": sorted(set(ids))}
             for (expected, obtained), ids in sorted(misses.items(), key=lambda item: -len(item[1]))
@@ -113,7 +143,7 @@ def _counts(counts: dict) -> str:
 
 def _range(stats: dict | None) -> str:
     if not stats:
-        return "no aplica"
+        return "—"
     return f"{stats['mean']:.1%} ({stats['min']:.1%} a {stats['max']:.1%})"
 
 
@@ -133,34 +163,51 @@ def _config_lines(config: dict) -> list[str]:
     ]
 
 
-def _comparison(summary: dict[str, dict], judged: bool) -> list[str]:
-    totals = {name: s["total"] for name, s in summary.items()}
+def _success(right: int | None, total: int) -> str:
+    """Sin juez no hay tasa de éxito, aunque hayan pasado todos los controles."""
+    return "sin juez" if right is None and total else _rate(right or 0, total)
 
+
+def _with_n(value: str, metrics: dict) -> str:
+    return f"{value} (n={metrics['measured']})"
+
+
+def _comparison(totals: dict[str, dict], judged: bool, partial: bool) -> list[str]:
     def row(label: str, value) -> list:
-        return [label, *(value(name, total) for name, total in totals.items())]
+        return [label, *(value(metrics) for metrics in totals.values())]
 
-    full = "Éxito completo" if judged else "Controles de código, con la ruta"
-    common = "Éxito común, sin mirar la ruta" if judged else "Controles de código, sin la ruta"
     rows = [
-        row("Casos ejecutados", lambda _, t: t["cases"]),
-        row("Routing accuracy", lambda _, t: _rate(t["routing"], t["cases"])),
-        row(full, lambda name, t: _rate(t["success"] if name == "graph" else None, t["cases"])),
-        row(f"**{common}**", lambda _, t: _rate(t["common_success"], t["cases"])),
-        row("Errores del juez (no cuentan como éxito)", lambda _, t: t["judge_errors"] if judged else "sin juez"),
-        row("Pasos promedio", lambda _, t: _number(t["steps_mean"])),
-        row("Costo por consulta (USD)", lambda _, t: _number(t["cost_mean_usd"], 5)),
-        row("Costo total de los agentes (USD)", lambda _, t: _number(t["cost_total_usd"], 4)),
-        row("Costo del juez, aparte (USD)", lambda _, t: _number(t["judge_cost_usd"], 4)),
-        row("Latencia p50 / p95 (s)", lambda _, t: _latency(t)),
-        row("`stop_reason`", lambda _, t: _counts(t["stop_reasons"])),
-        row("Tickets creados sin aprobación", lambda _, t: t["unapproved_tickets"]),
-        row("Rechazos respetados", lambda _, t: _rejections(t["rejections"])),
+        row("Casos", lambda m: m["cases"]),
+        row("Routing accuracy", lambda m: _rate(m["routing"], m["cases"])),
+        row("Éxito completo", lambda m: _success(m["success"], m["cases"])),
+        row("**Éxito común, sin mirar la ruta**", lambda m: _success(m["common_success"], m["cases"])),
     ]
-    return ["## Total", "", *_table(["", *(SYSTEM_NAMES[name] for name in totals)], rows)]
-
-
-def _latency(metrics: dict) -> str:
-    return f"{_number(metrics['latency_p50_s'])} / {_number(metrics['latency_p95_s'])}"
+    if judged:
+        rows.append(row("Errores del juez (no cuentan como éxito)", lambda m: m["judge_errors"]))
+    else:
+        rows.append(
+            row("Controles de código (no es una tasa de éxito)", lambda m: _rate(m["checks_passed"], m["cases"]))
+        )
+    rows += [
+        row("Pasos promedio", lambda m: _with_n(_number(m["steps_mean"]), m)),
+        row("Costo por consulta (USD)", lambda m: _with_n(_number(m["cost_mean_usd"], 5), m)),
+        row("Costo total de los agentes (USD)", lambda m: _number(m["cost_total_usd"], 4)),
+        row("Costo del juez, aparte (USD)", lambda m: _number(m["judge_cost_usd"], 4)),
+        row("Latencia p50 / p95 (s)", lambda m: _with_n(
+            f"{_number(m['latency_p50_s'])} / {_number(m['latency_p95_s'])}", m
+        )),
+        row("`stop_reason`", lambda m: _counts(m["stop_reasons"])),
+        row("Tickets creados sin aprobación", lambda m: m["unapproved_tickets"]),
+        row("Rechazos respetados", lambda m: _rejections(m["rejections"])),
+    ]
+    lines = ["## Total", ""]
+    if partial:
+        [cases] = {m["cases"] for m in totals.values()}
+        lines += [
+            f"**La corrida quedó incompleta: esta tabla usa solo los casos que corrieron los dos sistemas ({cases}).** "
+            "Las de cada sistema, más abajo, usan todos los suyos.", "",
+        ]
+    return [*lines, *_table(["", *(SYSTEM_NAMES[name] for name in totals)], rows)]
 
 
 def _rejections(counts: dict) -> str:
@@ -172,21 +219,31 @@ def _rejections(counts: dict) -> str:
     )
 
 
-def _notes(config: dict, systems: list[str]) -> list[str]:
+def _notes(config: dict) -> list[str]:
     notes = []
     if config["judge"]:
         notes.append(
             "El éxito exige que pasen todos los controles de código (herramientas, `stop_reason`, base de tickets y "
-            "confirmaciones) y que el juez no encuentre faltantes ni contradicciones."
+            "confirmaciones) y que el juez no encuentre faltantes ni contradicciones. El completo del grafo exige "
+            "además la ruta."
         )
     else:
         notes.append("Corrida sin juez: no se revisó el contenido de las respuestas, así que no hay tasa de éxito.")
-    if "handwritten" in systems:
+    if "handwritten" in config["systems"]:
         notes.append(
-            "El agente único no rutea. Para comparar los dos sistemas vale solo la fila sin la ruta. En fuera de "
-            "alcance, el grafo tiene que cortar con `fuera_de_alcance` y del agente único se acepta `respuesta`: "
-            "si estuvo bien lo decide el juez."
+            "El agente único no rutea. Para comparar los dos sistemas vale el éxito común, con la misma regla para "
+            "ambos: no mira la ruta y, en fuera de alcance, acepta tanto `respuesta` como `fuera_de_alcance`; si la "
+            "respuesta declinó como corresponde lo decide el juez. El éxito completo del grafo sí exige "
+            "`fuera_de_alcance` en esos casos."
         )
+    notes.append(
+        "`n` son los casos que llegaron a empezar. Los demás cuentan como fallados, pero no tienen pasos, costo ni "
+        "latencia."
+    )
+    notes.append(
+        "Los costos suman lo que informan los proveedores. Una llamada que se cortó sin respuesta pudo haberse "
+        "cobrado y no pudo contarse."
+    )
     if config["concurrency"] > 1:
         notes.append(
             f"**Las latencias no valen como medición:** se corrió con concurrencia {config['concurrency']} y las "
@@ -195,28 +252,55 @@ def _notes(config: dict, systems: list[str]) -> list[str]:
     return [f"> {note}\n>" for note in notes[:-1]] + [f"> {notes[-1]}", ""]
 
 
-def _rate_names(judged: bool) -> tuple[str, str]:
-    """Cómo se llaman las dos tasas: sin juez no son un éxito, solo los controles de código."""
-    return ("Éxito", "Éxito común, sin la ruta") if judged else ("Controles", "Controles, sin la ruta")
-
-
 def _by_type(name: str, summary: dict, judged: bool) -> list[str]:
-    rows = [
-        [
-            kind, m["cases"], _rate(m["routing"], m["cases"]), _rate(m["success"], m["cases"]),
-            _rate(m["common_success"], m["cases"]), _number(m["steps_mean"]), _number(m["cost_mean_usd"], 5),
-            _number(m["cost_total_usd"], 4), _latency(m), _counts(m["stop_reasons"]),
-        ]
-        for kind, m in [*summary["by_type"].items(), ("**total**", summary["total"])]
-    ]
+    """Con tan pocos casos por tipo un p95 no dice nada: va el máximo."""
+    rows = []
+    for kind, m in [*summary["by_type"].items(), ("**total**", summary["total"])]:
+        cases = m["cases"]
+        rows.append([
+            kind, cases,
+            *([_rate(m["routing"], cases), _success(m["success"], cases)] if name == "graph" else []),
+            _success(m["common_success"], cases),
+            m["judge_errors"] if judged else _rate(m["checks_passed"], cases),
+            m["measured"], _number(m["steps_mean"]), _number(m["cost_mean_usd"], 5), _number(m["cost_total_usd"], 4),
+            f"{_number(m['latency_p50_s'])} / {_number(m['latency_max_s'])}", _counts(m["stop_reasons"]),
+        ])
     header = [
-        "Tipo", "Casos", "Routing", *_rate_names(judged), "Pasos", "USD por consulta", "USD total",
-        "p50 / p95 (s)", "stop_reason",
+        "Tipo", "Casos", *(["Routing", "Éxito completo"] if name == "graph" else []), "Éxito común",
+        "Errores del juez" if judged else "Controles de código", "n", "Pasos", "USD por consulta", "USD total",
+        "p50 / máx. (s)", "stop_reason",
     ]
-    if name != "graph":  # sin ruta, el completo y el común son lo mismo
-        header.pop(3), header.pop(2)
-        rows = [row[:2] + row[4:] for row in rows]
     return ["### Por tipo", "", *_table(header, rows)]
+
+
+def _by_repetition(name: str, stats: dict, judged: bool) -> list[str]:
+    excluded = stats["planned"] - stats["complete"]
+    lines = [f"### Variación entre {stats['planned']} repeticiones", ""]
+    if excluded:
+        lines += [
+            "La media y el rango usan solo las repeticiones que corrieron todos los casos "
+            f"({stats['complete']}). Excluidas: {excluded}.", "",
+        ]
+    graph = name == "graph"
+    full, common = (_range(stats[key]) if judged else "sin juez" for key in ("success", "common_success"))
+    lines += _table(["Métrica", "Media (rango)"], [
+        *([["Routing accuracy", _range(stats["routing"])], ["Éxito completo", full]]
+          if graph else []),
+        ["Éxito común, sin mirar la ruta", common],
+    ])
+    header = [
+        "Repetición", "Completa", "Casos", *(["Routing", "Éxito completo"] if graph else []), "Éxito común", "n",
+        "Pasos", "USD por consulta", "USD total", "Latencia p50 (s)",
+    ]
+    return lines + _table(header, [
+        [
+            m["repetition"], "sí" if m["complete"] else "no", m["cases"],
+            *([_rate(m["routing"], m["cases"]), _success(m["success"], m["cases"])] if graph else []),
+            _success(m["common_success"], m["cases"]), m["measured"], _number(m["steps_mean"]),
+            _number(m["cost_mean_usd"], 5), _number(m["cost_total_usd"], 4), _number(m["latency_p50_s"]),
+        ]
+        for m in stats["runs"]
+    ])
 
 
 def _case_name(record: dict, repeat: int) -> str:
@@ -227,20 +311,14 @@ def _system_section(name: str, summary: dict, records: list[dict], repeat: int, 
     records = [r for r in records if r["system"] == name]
     lines = [f"## {SYSTEM_NAMES[name]}", "", *_by_type(name, summary, judged)]
     if repeat > 1:
-        stats, (full, common) = summary["repetitions"], _rate_names(judged)
-        lines += [f"### Variación entre {stats['count']} repeticiones", ""]
-        lines += _table(["Métrica", "Media (rango)"], [
-            ["Routing accuracy", _range(stats.get("routing"))],
-            *([[full, _range(stats.get("success"))]] if name == "graph" else []),
-            [common, _range(stats.get("common_success"))],
-        ])
+        lines += _by_repetition(name, summary["repetitions"], judged)
     if summary["routing_misses"]:
         lines += ["### Errores de ruta", ""]
         lines += _table(["Esperada", "Obtenida", "Veces", "Casos"], [
             [m["expected"], m["obtained"], m["count"], ", ".join(m["ids"])] for m in summary["routing_misses"]
         ])
     lines += ["### Casos fallados", ""]
-    failed = [r for r in records if not r["success"]]
+    failed = [r for r in records if r["reasons"]]
     lines += _table(["Caso", "Tipo", "Motivo", "trace_id"], [
         [_case_name(r, repeat), r["type"], "; ".join(r["reasons"]), r["trace_id"] or "—"] for r in failed
     ]) if failed else ["Ninguno.", ""]
@@ -270,7 +348,8 @@ def to_markdown(data: dict) -> str:
             f"**CORRIDA INCOMPLETA:** {data['incomplete_reason']}. Se ejecutaron {len(data['cases'])} de "
             f"{config['planned_cases']} casos: las tasas son solo de esos.", "",
         ]
-    lines += _config_lines(config) + _comparison(summary, config["judge"]) + _notes(config, config["systems"])
+    partial = not data["complete"] and len(config["systems"]) > 1
+    lines += _config_lines(config) + _comparison(data["comparison"], config["judge"], partial) + _notes(config)
     for name, one in summary.items():
         lines += _system_section(name, one, data["cases"], config["repeat"], config["judge"])
     return "\n".join(lines).rstrip() + "\n"
