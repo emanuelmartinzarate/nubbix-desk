@@ -4,13 +4,13 @@
     "IT",
     "Finance"
   ],
-  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: Finance\nDescripción: No me llegó el reintegro de un taxi.\n\nPara crearlo:\npython src/main.py --resume 61078b783c764fe399eaa8eb24eb9be3:1f761800ba8f0ac9dfdbdffcbea18d44 --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume 61078b783c764fe399eaa8eb24eb9be3:1f761800ba8f0ac9dfdbdffcbea18d44 --user ana@nubbix.com --reject",
+  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: Finance\nDescripción: No me llegó el reintegro de un taxi.\n\nPara crearlo:\npython src/main.py --resume a6ee1164f4054eeeb1434eb897dff776:1c43b3ddfd2c87f09e93f46420cf524b --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume a6ee1164f4054eeeb1434eb897dff776:1c43b3ddfd2c87f09e93f46420cf524b --user ana@nubbix.com --reject",
   "tools_used": [
     "search_docs"
   ],
   "steps": 4,
   "stop_reason": "pendiente_confirmacion",
-  "cost_usd": 0.001477,
-  "trace_id": null,
-  "thread_id": "61078b783c764fe399eaa8eb24eb9be3"
+  "cost_usd": 0.001572,
+  "trace_id": "d4216bd0085807f80d6c2eadeba2470d",
+  "thread_id": "a6ee1164f4054eeeb1434eb897dff776"
 }

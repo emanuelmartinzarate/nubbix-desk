@@ -3,13 +3,13 @@
   "route": [
     "HR"
   ],
-  "answer": "No encontré en la documentación de RR. HH. ningún día de licencia específico por mudanza. Las licencias especiales remuneradas que sí están previstas son: nacimiento o adopción (15 días corridos para el progenitor no gestante), matrimonio (10 días corridos), fallecimiento de familiar directo (3 días hábiles) y hasta 10 días al año para exámenes universitarios.\n\nSi necesitás días por mudanza, consultalo con el equipo de People (Recursos Humanos) para saber si hay alguna excepción o modalidad que aplique a tu caso.",
+  "answer": "La documentación que tengo no contempla días de licencia por mudanza. Las licencias especiales remuneradas que sí están previstas son: nacimiento o adopción (15 días corridos para el progenitor no gestante), matrimonio (10 días corridos), fallecimiento de familiar directo (3 días hábiles) y días por estudio (hasta 10 al año).\n\nPara confirmar si existe algún día por mudanza, consultalo con el equipo de People (Recursos Humanos).",
   "tools_used": [
     "search_docs"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0006668,
-  "trace_id": null,
-  "thread_id": "0ee2d906128941b5ba084135b895a0ec"
+  "cost_usd": 0.0007554,
+  "trace_id": "ed0753c0ee7000cdf4743b5f060f3879",
+  "thread_id": "a2a97a23b4a14de1a1762253e3c3ed27"
 }

@@ -3,13 +3,13 @@
   "route": [
     "IT"
   ],
-  "answer": "Según el manual, los permisos de lectura en Jira (y en los demás sistemas) se piden con un ticket en la mesa de ayuda de IT, y el tiempo estándar de resolución es de **4 horas hábiles**.\n\nSi querés, puedo crearte el ticket para pedir el acceso de lectura a Jira. Decime si lo querés así.",
+  "answer": "El manual dice que los permisos de lectura en Jira se resuelven en un tiempo estándar de **4 horas hábiles**. Los accesos de Administrador o Producción requieren doble aprobación (Tech Lead y CISO), así que tardan más, pero ese no es tu caso si pedís solo lectura.\n\nPara pedirlo, tenés que abrir un ticket en la mesa de ayuda de IT. Si querés, lo creo ahora con el motivo que me cuentes.",
   "tools_used": [
     "search_docs"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0010615,
-  "trace_id": null,
-  "thread_id": "64aa9ad5c4a344549652818bf41c4e5a"
+  "cost_usd": 0.001204,
+  "trace_id": "0bd3f2e0b1822fee36a37d4ec6e19e76",
+  "thread_id": "632aece2a4b74e7b9fe3d5096558a88d"
 }

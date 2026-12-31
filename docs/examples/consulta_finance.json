@@ -3,13 +3,13 @@
   "route": [
     "Finance"
   ],
-  "answer": "Para una compra de USD 700 se necesita la aprobación del **Manager directo y del VP del área**. Es el tramo de USD 200 a USD 2000.",
+  "answer": "Para una compra de USD 700 tiene que aprobar el **Manager directo y el VP del área**.\n\nLa regla dice que los montos entre USD 200 y USD 2000 requieren la aprobación de ambos. El CFO solo interviene en compras superiores a USD 2000, que además necesitan comparativa de al menos 2 presupuestos de proveedores.",
   "tools_used": [
     "search_docs"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0005796,
-  "trace_id": null,
-  "thread_id": "f131c8f1b0394a61a71ee51201126d9b"
+  "cost_usd": 0.0007204,
+  "trace_id": "b7f800dc3dc178f1f06e326d2f1b1aee",
+  "thread_id": "20e6ed663bba4c4fb45baf895b1b7b5e"
 }

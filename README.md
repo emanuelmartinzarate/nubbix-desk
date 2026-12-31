@@ -79,8 +79,8 @@ python -m agents.handwritten_agent "consulta" --user EMAIL
 `stdout` lleva solo el JSON; avisos y preguntas van a `stderr`. `--sequential` corre un especialista por vez y
 `--verbose` muestra una línea por nodo. El tercer comando es el agente único.
 
-Las salidas que siguen son reales, recortadas; están completas en [`docs/examples/`](docs/examples/). Se generaron sin
-Langfuse y antes del último ajuste de prompts, así que hoy la redacción puede variar.
+Las salidas que siguen son reales, recortadas; están completas en [`docs/examples/`](docs/examples/). Se generaron con la
+versión final y Langfuse activo. La redacción puede variar de una corrida a otra.
 
 ### Aprobar un ticket
 
@@ -94,7 +94,8 @@ Sin terminal interactiva, la consulta queda en pausa y devuelve los dos comandos
   "tools_used": [],
   "steps": 2,
   "stop_reason": "pendiente_confirmacion",
-  "cost_usd": 0.0005471
+  "cost_usd": 0.0006314,
+  "trace_id": "ebd11bdd942b615b228a7304396a6aec"
 }
 ```
 
@@ -106,11 +107,12 @@ python src/main.py --resume HILO:CONFIRMACION --user ana@nubbix.com --approve
 
 ```json
 {
-  "answer": "Listo, creé el ticket **TICK-1MHWAW** en IT por el monitor que parpadea desde ayer. Está abierto y todavía sin novedades.",
+  "answer": "Listo, creé el ticket **TICK-NY1JLL** de IT por el monitor de tu escritorio que parpadea desde ayer. Está abierto y todavía sin novedades.",
   "tools_used": ["create_ticket"],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0009226
+  "cost_usd": 0.0010466,
+  "trace_id": "ebd11bdd942b615b228a7304396a6aec"
 }
 ```
 
@@ -120,11 +122,12 @@ Mismo comando con `--reject`. El server MCP no recibe ninguna llamada y `tools_u
 
 ```json
 {
-  "answer": "Se me rechazó la creación del ticket: vos no lo aprobaste, así que no se creó. Si querés, podés pedirlo de nuevo cuando quieras.",
+  "answer": "No se creó el ticket: lo rechazaste antes de que se generara. Si querés, puedo volver a proponerlo cuando quieras.",
   "tools_used": [],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0009186
+  "cost_usd": 0.0010346,
+  "trace_id": "ac4281f5c4a242c88775f47b892c2c86"
 }
 ```
 
@@ -389,6 +392,8 @@ Para leerlas: `observations` está en orden de inicio y `parentObservationId` ar
 - Las conclusiones de sí o no todavía fallan a veces: q06 abre diciendo que no hay problema cuando sí lo hay.
 - Los límites exactos también: q15 dice «hasta el 25» en lugar de «antes del 25» en 2 de 3.
 - Los cruces que dependen de un dato de la otra área fallan seguido, como q33.
+- A veces agrega algo que no está en el dato: «Quien lo atiende aún no lo tomó o no dejó ningún comentario», en
+  [`ticket_estado.json`](docs/examples/ticket_estado.json).
 - El dataset tiene 40 casos: cada uno vale 2,5 puntos en una repetición. El corpus es chico, 18 fragmentos.
 
 **Seguridad y datos**

@@ -3,11 +3,11 @@
   "route": [
     "IT"
   ],
-  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: IT\nDescripción: El monitor de mi escritorio parpadea desde ayer.\n\nPara crearlo:\npython src/main.py --resume 843df84971a84e4abfa4f60f6a44de26:b106a81eb6ab5cbe2730aa8f5402bd43 --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume 843df84971a84e4abfa4f60f6a44de26:b106a81eb6ab5cbe2730aa8f5402bd43 --user ana@nubbix.com --reject",
+  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: IT\nDescripción: El monitor de mi escritorio parpadea desde ayer.\n\nPara crearlo:\npython src/main.py --resume ef9f8b886bbd4d4c89186d58e62d7794:843cb74e9b9aa7a9ec891a226c0f2996 --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume ef9f8b886bbd4d4c89186d58e62d7794:843cb74e9b9aa7a9ec891a226c0f2996 --user ana@nubbix.com --reject",
   "tools_used": [],
   "steps": 2,
   "stop_reason": "pendiente_confirmacion",
-  "cost_usd": 0.0005471,
-  "trace_id": null,
-  "thread_id": "843df84971a84e4abfa4f60f6a44de26"
+  "cost_usd": 0.0006314,
+  "trace_id": "ebd11bdd942b615b228a7304396a6aec",
+  "thread_id": "ef9f8b886bbd4d4c89186d58e62d7794"
 }

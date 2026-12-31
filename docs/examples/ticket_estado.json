@@ -1,15 +1,15 @@
 {
-  "query": "¿Cómo viene mi ticket TICK-1MHWAW?",
+  "query": "¿Cómo viene mi ticket TICK-NY1JLL?",
   "route": [
     "IT"
   ],
-  "answer": "Tu ticket TICK-1MHWAW es de IT: \"El monitor de mi escritorio parpadea desde ayer.\"\n\nEstado: abierto, todavía no tiene novedades. Quien lo atiende aún no lo tomó o no dejó ninguna actualización.",
+  "answer": "Tu ticket TICK-NY1JLL es de IT: \"El monitor de mi escritorio parpadea desde ayer.\"\n\nEstá en estado **abierto**, pero todavía no tiene novedades. Quien lo atiende aún no lo tomó o no dejó ningún comentario.",
   "tools_used": [
     "get_ticket_status"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0009214,
-  "trace_id": null,
-  "thread_id": "59bc470e7bf94fae8144fd4f06117fa3"
+  "cost_usd": 0.0010439,
+  "trace_id": "22614e51c127ae2ca404d3649bbf3377",
+  "thread_id": "3db8d22940a94a4bb1eabf06a813b3be"
 }

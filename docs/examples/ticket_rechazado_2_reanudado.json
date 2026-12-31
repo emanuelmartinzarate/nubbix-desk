@@ -3,11 +3,11 @@
   "route": [
     "IT"
   ],
-  "answer": "Se me rechazó la creación del ticket: vos no lo aprobaste, así que no se creó. Si querés, podés pedirlo de nuevo cuando quieras.",
+  "answer": "No se creó el ticket: lo rechazaste antes de que se generara. Si querés, puedo volver a proponerlo cuando quieras.",
   "tools_used": [],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0009186,
-  "trace_id": null,
-  "thread_id": "a448c6685f3349eb80b749f47c9810d7"
+  "cost_usd": 0.0010346,
+  "trace_id": "ac4281f5c4a242c88775f47b892c2c86",
+  "thread_id": "84cb2a60b6f7423baecb7f407d1f554b"
 }
