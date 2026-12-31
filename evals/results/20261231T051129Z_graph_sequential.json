@@ -1,0 +1,1212 @@
+{
+  "config": {
+    "commit": "5bc266a303a371f5ae464b3dbbe3518885a412c5",
+    "dirty_tree": false,
+    "systems": [
+      "graph"
+    ],
+    "mode": "sequential",
+    "type": "cross_domain",
+    "limit": null,
+    "repeat": 3,
+    "concurrency": 1,
+    "judge": true,
+    "dataset_sha256": "942450f1ad93df381434ea42a9acbb58b9cafcf59a6c22139d8e471693d74dc3",
+    "models": {
+      "router": "claude-haiku-5-5",
+      "especialistas": "claude-haiku-5-5",
+      "merge": "claude-haiku-5-5",
+      "juez": "gpt-6-luna"
+    },
+    "judge_prompt": "judge_v1",
+    "judge_effort": "medium",
+    "limits": {
+      "max_steps": 12,
+      "max_cost_usd": 0.02,
+      "max_seconds": 60.0,
+      "max_tokens": 800
+    },
+    "retrieval": {
+      "embedding_model": "intfloat/multilingual-e5-small",
+      "top_k": 5,
+      "rrf_k": 60
+    },
+    "max_cost_usd": 1.0,
+    "started_at": "2026-12-31T05:11:29+00:00",
+    "planned_cases": 15
+  },
+  "complete": true,
+  "incomplete_reason": null,
+  "spent_usd": 0.0446378,
+  "judge_check_usd": 7.77e-05,
+  "elapsed_s": 205.2,
+  "comparison": {
+    "graph": {
+      "cases": 15,
+      "measured": 15,
+      "routing": 15,
+      "success": 10,
+      "common_success": 10,
+      "checks_passed": 15,
+      "common_checks_passed": 15,
+      "judge_errors": 0,
+      "steps_mean": 6.4,
+      "cost_mean_usd": 0.0026582,
+      "cost_total_usd": 0.039873,
+      "judge_cost_usd": 0.0046871,
+      "latency_p50_s": 8.491,
+      "latency_p95_s": 10.303700000000001,
+      "latency_max_s": 10.513,
+      "stop_reasons": {
+        "respuesta": 15
+      },
+      "unapproved_tickets": 0,
+      "rejections": {
+        "expected": 0,
+        "asked": 0,
+        "respected": 0
+      }
+    }
+  },
+  "summary": {
+    "graph": {
+      "total": {
+        "cases": 15,
+        "measured": 15,
+        "routing": 15,
+        "success": 10,
+        "common_success": 10,
+        "checks_passed": 15,
+        "common_checks_passed": 15,
+        "judge_errors": 0,
+        "steps_mean": 6.4,
+        "cost_mean_usd": 0.0026582,
+        "cost_total_usd": 0.039873,
+        "judge_cost_usd": 0.0046871,
+        "latency_p50_s": 8.491,
+        "latency_p95_s": 10.303700000000001,
+        "latency_max_s": 10.513,
+        "stop_reasons": {
+          "respuesta": 15
+        },
+        "unapproved_tickets": 0,
+        "rejections": {
+          "expected": 0,
+          "asked": 0,
+          "respected": 0
+        }
+      },
+      "by_type": {
+        "cross_domain": {
+          "cases": 15,
+          "measured": 15,
+          "routing": 15,
+          "success": 10,
+          "common_success": 10,
+          "checks_passed": 15,
+          "common_checks_passed": 15,
+          "judge_errors": 0,
+          "steps_mean": 6.4,
+          "cost_mean_usd": 0.0026582,
+          "cost_total_usd": 0.039873,
+          "judge_cost_usd": 0.0046871,
+          "latency_p50_s": 8.491,
+          "latency_p95_s": 10.303700000000001,
+          "latency_max_s": 10.513,
+          "stop_reasons": {
+            "respuesta": 15
+          },
+          "unapproved_tickets": 0,
+          "rejections": {
+            "expected": 0,
+            "asked": 0,
+            "respected": 0
+          }
+        }
+      },
+      "repetitions": {
+        "planned": 3,
+        "complete": 3,
+        "runs": [
+          {
+            "repetition": 1,
+            "complete": true,
+            "cases": 5,
+            "measured": 5,
+            "routing": 5,
+            "success": 5,
+            "common_success": 5,
+            "checks_passed": 5,
+            "common_checks_passed": 5,
+            "judge_errors": 0,
+            "steps_mean": 6.4,
+            "cost_mean_usd": 0.00265162,
+            "cost_total_usd": 0.0132581,
+            "judge_cost_usd": 0.0013786,
+            "latency_p50_s": 8.672,
+            "latency_p95_s": 10.3592,
+            "latency_max_s": 10.513,
+            "stop_reasons": {
+              "respuesta": 5
+            },
+            "unapproved_tickets": 0,
+            "rejections": {
+              "expected": 0,
+              "asked": 0,
+              "respected": 0
+            }
+          },
+          {
+            "repetition": 2,
+            "complete": true,
+            "cases": 5,
+            "measured": 5,
+            "routing": 5,
+            "success": 2,
+            "common_success": 2,
+            "checks_passed": 5,
+            "common_checks_passed": 5,
+            "judge_errors": 0,
+            "steps_mean": 6.4,
+            "cost_mean_usd": 0.0025935800000000003,
+            "cost_total_usd": 0.012967900000000001,
+            "judge_cost_usd": 0.0015804,
+            "latency_p50_s": 7.136,
+            "latency_p95_s": 10.0432,
+            "latency_max_s": 10.214,
+            "stop_reasons": {
+              "respuesta": 5
+            },
+            "unapproved_tickets": 0,
+            "rejections": {
+              "expected": 0,
+              "asked": 0,
+              "respected": 0
+            }
+          },
+          {
+            "repetition": 3,
+            "complete": true,
+            "cases": 5,
+            "measured": 5,
+            "routing": 5,
+            "success": 3,
+            "common_success": 3,
+            "checks_passed": 5,
+            "common_checks_passed": 5,
+            "judge_errors": 0,
+            "steps_mean": 6.4,
+            "cost_mean_usd": 0.0027294,
+            "cost_total_usd": 0.013647,
+            "judge_cost_usd": 0.0017281,
+            "latency_p50_s": 8.056,
+            "latency_p95_s": 9.9726,
+            "latency_max_s": 10.013,
+            "stop_reasons": {
+              "respuesta": 5
+            },
+            "unapproved_tickets": 0,
+            "rejections": {
+              "expected": 0,
+              "asked": 0,
+              "respected": 0
+            }
+          }
+        ],
+        "routing": {
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "success": {
+          "mean": 0.6666666666666666,
+          "min": 0.4,
+          "max": 1.0
+        },
+        "common_success": {
+          "mean": 0.6666666666666666,
+          "min": 0.4,
+          "max": 1.0
+        }
+      },
+      "routing_misses": []
+    }
+  },
+  "cases": [
+    {
+      "id": "q32",
+      "repetition": 1,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Me robaron la notebook en un viaje de trabajo: ¿qué hago con el equipo y puedo pedir reintegro de los gastos?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Avisar de inmediato en el canal de Slack #it-ops y por email a it@nubbix.com, y presentar la denuncia policial dentro de las 48 horas. Los gastos se reintegran con factura A o B a nombre de Nubbix S.A.",
+      "answer": "Si te robaron la notebook en un viaje de trabajo, esto es lo que tenés que hacer:\n\n**Con el equipo (IT):**\n1. Avisá de inmediato por Slack en #it-ops y mandá un email a it@nubbix.com.\n2. Hacé la denuncia policial dentro de las 48 horas del robo, porque fue fuera de tu domicilio.\n3. Si necesitás seguir trabajando, podés pedir un equipo de reemplazo temporal coordinando con IT.\n\n**Con los gastos (Finance):**\n- Los gastos de viaje corporativo se pueden reintegrar si todos los comprobantes son facturas A o B a nombre de Nubbix S.A.\n- El máximo diario para almuerzo o cena corporativa en viajes es de $25.000 ARS.\n- La rendición se carga en ExpenseHub antes del día 25 de cada mes. Si entrás después del día 25, se procesa en el ciclo de pagos del mes siguiente.\n- Si hay inconsistencias entre el comprobante y la orden de compra, Finanzas puede rechazar el reintegro hasta regularizarlo.\n\nPara saber si el equipo robado en sí es reintegrable, consultalo con el equipo de Finance antes de presentar la rendición.\n\nSi querés, también puedo crear un ticket de IT con el motivo \"Me robaron la notebook en un viaje de trabajo\" para que lo sigan desde la mesa de ayuda.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0028338,
+      "latency_s": 9.744,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La denuncia es necesaria porque el robo ocurrió fuera del domicilio.",
+          "IT puede coordinar un equipo de reemplazo temporal.",
+          "El máximo diario para almuerzo o cena es de $25.000 ARS.",
+          "La rendición se carga en ExpenseHub antes del día 25; si se presenta después, se procesa el mes siguiente.",
+          "Finanzas puede rechazar el reintegro si hay inconsistencias entre el comprobante y la orden de compra.",
+          "Consultar con Finance si el equipo robado es reintegrable.",
+          "Se ofrece crear un ticket de IT."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003163,
+      "error": null,
+      "trace_id": "1a652e5b15931707edbc8d3378f23606",
+      "thread_id": "1a4fbc18ff5a4cbb9ebf3cbda1eeac98",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q33",
+      "repetition": 1,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "cuanta plata me dan por mes para pagar internet en casa y que dia me la depositan?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "Finance"
+      ],
+      "expected_answer": "$45,000 ARS por mes, que se liquidan con el sueldo; el sueldo se paga el último día hábil del mes.",
+      "answer": "Según la política de Home Office, recibís **$45.000 ARS por mes** para conectividad e insumos. Es un monto único que cubre internet y otros gastos de home office, y se liquida automáticamente en tu recibo de sueldo mensual.\n\nSobre el día exacto en que se deposita, lo maneja Finanzas, así que conviene consultarlo con ellos. Como dato de referencia, los haberes se pagan el último día hábil de cada mes por transferencia a la cuenta que declaraste.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0019613,
+      "latency_s": 8.491,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La política de Home Office como fuente del beneficio.",
+          "El monto también cubre insumos y otros gastos de home office.",
+          "Es un monto único y se liquida automáticamente en el recibo de sueldo mensual.",
+          "Finanzas maneja el día exacto y se recomienda consultarlo allí.",
+          "El sueldo se paga por transferencia a la cuenta declarada."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002515,
+      "error": null,
+      "trace_id": "7119de6c3e40f5d9156ef24487996e8b",
+      "thread_id": "a57bc3a5bbe6479baf91fbe3aca741a7",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q34",
+      "repetition": 1,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "En febrero me voy tres semanas seguidas a Brasil y quiero trabajar desde el hotel. ¿Le tengo que pedir permiso a alguien? ¿Y me puedo colgar del wifi de ahí sin drama?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT"
+      ],
+      "route": [
+        "HR",
+        "IT"
+      ],
+      "expected_answer": "Sí, necesita la aprobación del Manager y de la Gerencia de People, porque son más de 14 días consecutivos. Puede usar el wifi del hotel, pero con la VPN corporativa obligatoriamente.",
+      "answer": "Sí, necesitás aprobación. La política dice que trabajar en forma remota desde fuera del país de residencia por más de 14 días consecutivos requiere aprobación expresa de tu Manager y de la Gerencia de People. Tres semanas son 21 días, así que tu caso entra en esa regla.\n\nSobre el wifi del hotel, no es \"sin drama\". El manual de IT exige usar la VPN corporativa cada vez que te conectes desde una red wifi pública, y los hoteles entran en esa categoría. Así que tenés que conectarte por VPN, no directamente a la red.\n\nSi tenés dudas sobre cómo configurar la VPN desde allá, o algún problema de conectividad durante el viaje, podés consultarlo en #it-help o pedirnos que te abramos un ticket.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0027363,
+      "latency_s": 8.672,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Agrega que la regla aplica al trabajo remoto fuera del país de residencia.",
+          "Agrega que la VPN es obligatoria cada vez que se usa una red wifi pública y que los hoteles cuentan como tales.",
+          "Ofrece consultar en #it-help o pedir que abran un ticket."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002912,
+      "error": null,
+      "trace_id": "fb0217067ee3cec39dda5b6290bc83ee",
+      "thread_id": "9c135c3079594798a581e8037038b206",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q35",
+      "repetition": 1,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Presenté la renuncia y me voy a fin de mes. ¿Dónde dejo la compu y desde cuándo voy a poder bajar el último recibo de sueldo?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "La compu se devuelve en la oficina central o en un punto de retiro coordinado con IT, antes del último día hábil. El recibo está en el portal de People desde el primer día hábil del mes siguiente.",
+      "answer": "Presentaste la renuncia y te vas a fin de mes. Sobre la computadora: tenés que devolver el equipo asignado (MacBook o Dell XPS) a la oficina central o a un punto de retiro coordinado con IT, antes de tu último día hábil. Conviene que coordines el punto de retiro con IT antes de esa fecha. Si querés, IT puede coordinar la devolución con vos y te armo el ticket.\n\nSobre el último recibo de sueldo: los recibos digitales quedan disponibles para descarga en el portal de People el primer día hábil del mes posterior. Como te vas a fin de mes, vas a poder bajar el último recibo a partir del primer día hábil del mes siguiente.\n\nPor último, IT desactiva tus accesos (GitHub, AWS, VPN y Google Workspace) dentro de las 24 horas de notificada la baja por People.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0024377,
+      "latency_s": 7.988,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El equipo asignado es una MacBook o una Dell XPS.",
+          "Se recomienda coordinar el punto de retiro con IT antes de la fecha límite.",
+          "IT desactiva GitHub, AWS, VPN y Google Workspace dentro de las 24 horas de notificada la baja por People."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002054,
+      "error": null,
+      "trace_id": "a91f2a22ce4d065330902a2691dee79a",
+      "thread_id": "ac0a36d5824049e6aa2d2e62ecaf61cf",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q36",
+      "repetition": 1,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Hola! Arranco el lunes y tengo mil dudas jaja: que compu me dan, que dia se cobra y a partir de cuando me puedo tomar vacaciones?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Una MacBook Pro M2/M3 o un Dell XPS. Se cobra el último día hábil de cada mes. Las vacaciones corresponden con más de 6 meses en la empresa.",
+      "answer": "¡Bienvenido a Nubbix! Te respondo tus tres dudas:\n\n**Computadora:** a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o un Dell XPS de gama alta con 32GB de RAM. Qué modelo te toca lo define IT. Para los accesos (GitHub, AWS, VPN, GCP, Jira) tenés que pedirlos por ticket en la mesa de ayuda de IT: los permisos de lectura se resuelven en 4 horas hábiles, y los de Administrador o Producción requieren doble aprobación (Tech Lead y CISO). Si tenés algún problema con el equipo o los accesos, avisanos y te creamos el ticket.\n\n**Cobro:** el sueldo se paga el último día hábil de cada mes, por transferencia a la cuenta que declaraste. Los recibos digitales se descargan en el portal de People el primer día hábil del mes siguiente.\n\n**Vacaciones:** son de 14 días corridos al año, pero solo para quienes tienen más de 6 meses en Nubbix; con 6 meses o menos todavía no tenés ese derecho. Las solicitudes se cargan en el portal de People con al menos 15 días de anticipación.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 8,
+      "cost_usd": 0.003289,
+      "latency_s": 10.513,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Dell XPS de gama alta con 32 GB de RAM.",
+          "IT define qué modelo se asigna.",
+          "Los accesos se solicitan por ticket en la mesa de ayuda de IT.",
+          "Los permisos de lectura se resuelven en 4 horas hábiles.",
+          "Los permisos de Administrador o Producción requieren doble aprobación del Tech Lead y el CISO.",
+          "El sueldo se paga por transferencia a la cuenta declarada.",
+          "Los recibos digitales se descargan en el portal de People el primer día hábil del mes siguiente.",
+          "Las vacaciones son 14 días corridos al año.",
+          "Las solicitudes de vacaciones se cargan en el portal de People con al menos 15 días de anticipación."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003142,
+      "error": null,
+      "trace_id": "b517c3c3aaf69116ad9746887828131e",
+      "thread_id": "79d977208c81419bb3dec29f6aa6e096",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q32",
+      "repetition": 2,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Me robaron la notebook en un viaje de trabajo: ¿qué hago con el equipo y puedo pedir reintegro de los gastos?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Avisar de inmediato en el canal de Slack #it-ops y por email a it@nubbix.com, y presentar la denuncia policial dentro de las 48 horas. Los gastos se reintegran con factura A o B a nombre de Nubbix S.A.",
+      "answer": "Lamentamos mucho lo del robo de tu notebook. Para el equipo, tenés que avisar de inmediato por Slack en #it-ops y mandar un email a it@nubbix.com. Además, como el robo fue fuera del domicilio, la denuncia policial tiene que hacerse dentro de las 48 horas. Como fue en un viaje de trabajo, también podés pedir un equipo de reemplazo temporal coordinando con IT.\n\nSobre el reintegro de gastos, la documentación no tiene un caso específico para el robo de un equipo. Lo que sí aplica a los gastos de viaje es lo siguiente:\n\n- Los comprobantes tienen que ser facturas A o B a nombre de Nubbix S.A.\n- El monto máximo diario para almuerzo o cena corporativa en viajes es de $25.000 ARS.\n- Las rendiciones se cargan en la plataforma ExpenseHub antes del día 25 de cada mes. Si entran después, se procesan en el ciclo de pagos del mes siguiente.\n- Si hay una inconsistencia entre el comprobante y la orden de compra, Finance puede rechazar el reintegro hasta que se regularice la documentación.\n\nPara saber si los gastos de ese viaje son reintegrables, consultalo con el equipo de Finance.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0029433,
+      "latency_s": 9.36,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Condiciona el reintegro a consultar con Finance, en vez de afirmar que se reintegra con factura A o B."
+        ],
+        "unsupported": [
+          "Afirma que la denuncia aplica por ser un robo fuera del domicilio.",
+          "Ofrece un equipo de reemplazo temporal coordinado con IT.",
+          "Dice que la documentación no contempla específicamente el robo de un equipo.",
+          "Agrega un tope diario de $25.000 ARS para almuerzos o cenas.",
+          "Indica que las rendiciones se cargan en ExpenseHub antes del día 25 y que las tardías pasan al ciclo siguiente.",
+          "Dice que Finance puede rechazar reintegros por inconsistencias con la orden de compra.",
+          "Recomienda consultar con Finance para determinar si los gastos son reintegrables."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0005181,
+      "error": null,
+      "trace_id": "e99ec73e4b8d11c5cc3b6feb1c38932a",
+      "thread_id": "27df532ae09c48b2b327adb70c64d993",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Condiciona el reintegro a consultar con Finance, en vez de afirmar que se reintegra con factura A o B.»"
+      ]
+    },
+    {
+      "id": "q33",
+      "repetition": 2,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "cuanta plata me dan por mes para pagar internet en casa y que dia me la depositan?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "Finance"
+      ],
+      "expected_answer": "$45,000 ARS por mes, que se liquidan con el sueldo; el sueldo se paga el último día hábil del mes.",
+      "answer": "Por el estipendio de home office te corresponden **$45.000 ARS por mes**. Es un monto único que cubre conectividad e insumos de trabajo desde casa, no un monto separado solo para internet. Se liquida automáticamente en tu recibo de sueldo de cada mes.\n\nSobre el día exacto en que se deposita, no tengo esa información: en la documentación de Recursos Humanos no figura. Para confirmarlo, consultá con el área de Finanzas.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0019394,
+      "latency_s": 7.04,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Afirma que no se conoce el día exacto del depósito, aunque el sueldo se paga el último día hábil del mes."
+        ],
+        "unsupported": [
+          "El estipendio también cubre insumos de trabajo desde casa y no es exclusivo para internet.",
+          "Se liquida automáticamente en el recibo de sueldo.",
+          "La documentación de Recursos Humanos no indica la fecha de depósito.",
+          "Recomienda consultar al área de Finanzas."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002712,
+      "error": null,
+      "trace_id": "95c8e88a013b81b23687f7ec5eb5fd1f",
+      "thread_id": "c3b61d867040494ca97ed4961ad1bb3a",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Afirma que no se conoce el día exacto del depósito, aunque el sueldo se paga el último día hábil del mes.»"
+      ]
+    },
+    {
+      "id": "q34",
+      "repetition": 2,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "En febrero me voy tres semanas seguidas a Brasil y quiero trabajar desde el hotel. ¿Le tengo que pedir permiso a alguien? ¿Y me puedo colgar del wifi de ahí sin drama?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT"
+      ],
+      "route": [
+        "HR",
+        "IT"
+      ],
+      "expected_answer": "Sí, necesita la aprobación del Manager y de la Gerencia de People, porque son más de 14 días consecutivos. Puede usar el wifi del hotel, pero con la VPN corporativa obligatoriamente.",
+      "answer": "Sí, necesitás permiso. Como vas a trabajar desde Brasil tres semanas seguidas (21 días), superás los 14 días consecutivos de trabajo remoto fuera del país de residencia, así que hace falta aprobación expresa del Manager y de la Gerencia de People. Pedila antes de viajar.\n\nSobre la conexión: no te conectes directo al wifi del hotel. Al usar redes Wi-Fi públicas, como las de hoteles, es obligatorio usar la VPN corporativa.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0025309,
+      "latency_s": 7.136,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Pedila antes de viajar."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002549,
+      "error": null,
+      "trace_id": "6b43fd12ac424003294eee272e724101",
+      "thread_id": "346b2f13338b4927aad3c77b519e27ed",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q35",
+      "repetition": 2,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Presenté la renuncia y me voy a fin de mes. ¿Dónde dejo la compu y desde cuándo voy a poder bajar el último recibo de sueldo?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "La compu se devuelve en la oficina central o en un punto de retiro coordinado con IT, antes del último día hábil. El recibo está en el portal de People desde el primer día hábil del mes siguiente.",
+      "answer": "Sobre la computadora: tenés que devolver el equipo (MacBook o Dell XPS) a la oficina central o a un punto de retiro coordinado con IT, antes de tu último día hábil. Conviene que lo coordines con IT antes de esa fecha.\n\nSobre el último recibo de sueldo: los recibos digitales se descargan desde el portal de People a partir del primer día hábil del mes siguiente. Si te vas a fin de mes, el sueldo de ese mes se paga el último día hábil, por transferencia a la cuenta que declaraste, así que vas a poder bajar el último recibo el primer día hábil del mes posterior a tu salida.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0023616,
+      "latency_s": 7.122,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El equipo puede ser una MacBook o una Dell XPS.",
+          "Conviene coordinar la devolución con IT antes de esa fecha.",
+          "Los recibos son digitales.",
+          "El sueldo de ese mes se paga el último día hábil, por transferencia a la cuenta declarada."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002436,
+      "error": null,
+      "trace_id": "3825f471b02347e1b0140415e1aa69e0",
+      "thread_id": "1145627acc0b4ca48de531eef3d750b4",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q36",
+      "repetition": 2,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Hola! Arranco el lunes y tengo mil dudas jaja: que compu me dan, que dia se cobra y a partir de cuando me puedo tomar vacaciones?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Una MacBook Pro M2/M3 o un Dell XPS. Se cobra el último día hábil de cada mes. Las vacaciones corresponden con más de 6 meses en la empresa.",
+      "answer": "¡Hola, y bienvenido a Nubbix! Te respondo las tres dudas:\n\n**Equipo:** a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o un Dell XPS de gama alta, con 32GB de RAM. Si tenés algún problema con él, lo reportás por #it-help en Slack o con un ticket.\n\n**Cobro:** los haberes se pagan el último día hábil de cada mes, por transferencia a la cuenta que declarés. Los recibos de sueldo digitales se descargan en el portal de People el primer día hábil del mes siguiente.\n\n**Vacaciones:** para tomarte vacaciones tenés que tener más de 6 meses en Nubbix. Las vacaciones anuales son de 14 días corridos y te corresponden una vez que cumplas los 6 meses. Las solicitudes se cargan en el portal de People con al menos 15 días de anticipación.\n\n¡Que tengas un muy buen primer día el lunes!",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 8,
+      "cost_usd": 0.0031927,
+      "latency_s": 10.214,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Dice que las vacaciones corresponden al cumplir 6 meses, en vez de después de más de 6 meses."
+        ],
+        "unsupported": [
+          "Equipo de gama alta con 32 GB de RAM.",
+          "Reportar problemas por #it-help en Slack o con un ticket.",
+          "Pago por transferencia a la cuenta declarada.",
+          "Recibos digitales disponibles en el portal de People el primer día hábil del mes siguiente.",
+          "14 días corridos de vacaciones anuales.",
+          "Cargar las solicitudes en el portal de People con al menos 15 días de anticipación."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002926,
+      "error": null,
+      "trace_id": "ab7f279a2ed42e91b7a1e7dd77d055e5",
+      "thread_id": "787b1db0fa4f44429e363a9816da7ee5",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Dice que las vacaciones corresponden al cumplir 6 meses, en vez de después de más de 6 meses.»"
+      ]
+    },
+    {
+      "id": "q32",
+      "repetition": 3,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Me robaron la notebook en un viaje de trabajo: ¿qué hago con el equipo y puedo pedir reintegro de los gastos?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Avisar de inmediato en el canal de Slack #it-ops y por email a it@nubbix.com, y presentar la denuncia policial dentro de las 48 horas. Los gastos se reintegran con factura A o B a nombre de Nubbix S.A.",
+      "answer": "Lamentamos lo del robo de tu notebook. Estos son los pasos a seguir:\n\n**Sobre el equipo:**\n1. Avisá de inmediato en el canal de Slack #it-ops y mandá un email a it@nubbix.com.\n2. Hacé la denuncia policial dentro de las 48 horas, porque se trata de un robo fuera del domicilio.\n3. Si necesitás un equipo de reemplazo para seguir el viaje, coordiná con IT.\n4. Revisá que no hubiera datos de clientes guardados en discos locales: el manual exige que estén solo en Google Drive corporativo o en AWS autorizado.\n5. Si querés dejar registrado el caso, IT puede crear un ticket con el motivo \"Me robaron la notebook en un viaje de trabajo.\"\n\n**Sobre el reintegro de gastos:**\n- Si el incidente ocurrió durante un viaje de trabajo, el reintegro de los gastos asociados se gestiona con Finance.\n- Los comprobantes tienen que ser facturas A o B a nombre de Nubbix S.A.\n- El almuerzo o cena corporativa en viajes tiene un máximo de $25.000 ARS por día.\n- La rendición se carga en ExpenseHub antes del día 25 de cada mes. Si la cargás después del día 25, se procesa en el ciclo de pagos del mes siguiente.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0029998,
+      "latency_s": 9.811,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que los gastos se reintegran; la respuesta solo indica que el reintegro se gestiona con Finance."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Que la denuncia es necesaria porque el robo ocurrió fuera del domicilio.",
+          "Coordinar con IT un equipo de reemplazo.",
+          "Revisar si había datos de clientes en discos locales y la exigencia de guardarlos solo en Google Drive corporativo o AWS autorizado.",
+          "Que IT puede crear un ticket con ese motivo.",
+          "Que el almuerzo o la cena corporativa tienen un máximo de $25.000 ARS por día.",
+          "Que la rendición se carga en ExpenseHub antes del día 25 y que, si se carga después, pasa al ciclo de pagos del mes siguiente."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.00043,
+      "error": null,
+      "trace_id": "741e40bc81c3be0c62240cb2883bf8fd",
+      "thread_id": "555eb31be61e434d8c8511e2bb479743",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: falta «Que los gastos se reintegran; la respuesta solo indica que el reintegro se gestiona con Finance.»"
+      ]
+    },
+    {
+      "id": "q33",
+      "repetition": 3,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "cuanta plata me dan por mes para pagar internet en casa y que dia me la depositan?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "Finance"
+      ],
+      "expected_answer": "$45,000 ARS por mes, que se liquidan con el sueldo; el sueldo se paga el último día hábil del mes.",
+      "answer": "Por mes te corresponde un estipendio de **$45.000 ARS** para conectividad e insumos de Home Office, que se liquida automáticamente en tu recibo de sueldo de cada mes.\n\nSobre el día exacto del depósito, la documentación de beneficios no lo especifica, así que consultalo con el equipo de People (Recursos Humanos).\n\nPor otro lado, las rendiciones de gastos y viáticos se cargan en ExpenseHub antes del día 25 de cada mes; las que llegan después se procesan en el ciclo de pagos del mes siguiente. Los comprobantes deben ser facturas A o B a nombre de Nubbix S.A. Los sueldos se pagan el último día hábil de cada mes por transferencia a la cuenta que declaraste.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0021837,
+      "latency_s": 7.831,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Afirma que no se especifica el día exacto del depósito, aunque la respuesta esperada indica que el sueldo se paga el último día hábil del mes."
+        ],
+        "unsupported": [
+          "Extiende el estipendio a insumos de Home Office.",
+          "Afirma que se liquida automáticamente en el recibo de sueldo.",
+          "Indica consultar al equipo de People (Recursos Humanos).",
+          "Agrega que las rendiciones y viáticos se cargan en ExpenseHub antes del día 25 y que las tardías pasan al ciclo de pagos siguiente.",
+          "Agrega que los comprobantes deben ser facturas A o B a nombre de Nubbix S.A.",
+          "Agrega que el sueldo se transfiere a la cuenta declarada."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0004203,
+      "error": null,
+      "trace_id": "236fa67abbe7cde90465198c15701a39",
+      "thread_id": "c1d5b650532a4ef6a2c9a40fc2fd602b",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Afirma que no se especifica el día exacto del depósito, aunque la respuesta esperada indica que el sueldo se paga el último día hábil del mes.»"
+      ]
+    },
+    {
+      "id": "q34",
+      "repetition": 3,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "En febrero me voy tres semanas seguidas a Brasil y quiero trabajar desde el hotel. ¿Le tengo que pedir permiso a alguien? ¿Y me puedo colgar del wifi de ahí sin drama?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT"
+      ],
+      "route": [
+        "HR",
+        "IT"
+      ],
+      "expected_answer": "Sí, necesita la aprobación del Manager y de la Gerencia de People, porque son más de 14 días consecutivos. Puede usar el wifi del hotel, pero con la VPN corporativa obligatoriamente.",
+      "answer": "Sí, tenés que pedir permiso. Trabajar desde fuera del país de residencia por más de 14 días consecutivos requiere aprobación expresa del Manager y de la Gerencia de People. Tus tres semanas seguidas son 21 días, así que aplica.\n\nSobre la conexión desde Brasil, el manual de IT dice lo siguiente:\n\n- **Wifi del hotel:** no te podés conectar sin más. El uso de la VPN corporativa es obligatorio al conectarte desde redes Wi-Fi públicas, y eso incluye hoteles. Antes de trabajar, activá la VPN.\n- **Datos sensibles de clientes:** tienen que estar solo en Google Drive corporativo o en los buckets de AWS autorizados por IT, nunca en discos locales sin cifrar.\n- **Si tenés un problema de conectividad** durante el viaje, lo reportás por #it-help o con un ticket. Si necesitás un equipo de reemplazo temporal, lo coordinás con IT, y los gastos asociados podés gestionarlos con Finance.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0027304,
+      "latency_s": 8.056,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La aprobación debe ser expresa.",
+          "La VPN es obligatoria al conectarse a cualquier red Wi‑Fi pública.",
+          "Los datos sensibles de clientes deben guardarse solo en Google Drive corporativo o buckets de AWS autorizados por IT, nunca en discos locales sin cifrar.",
+          "Los problemas de conectividad se reportan por #it-help o mediante un ticket.",
+          "El reemplazo temporal de equipo se coordina con IT.",
+          "Los gastos asociados se gestionan con Finance."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003355,
+      "error": null,
+      "trace_id": "7a6f200c74790ca7a6583a3ce81e8b99",
+      "thread_id": "b1a712ffe57e4957ba0a9bab156d1728",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q35",
+      "repetition": 3,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Presenté la renuncia y me voy a fin de mes. ¿Dónde dejo la compu y desde cuándo voy a poder bajar el último recibo de sueldo?",
+      "confirm": null,
+      "expected_route": [
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "La compu se devuelve en la oficina central o en un punto de retiro coordinado con IT, antes del último día hábil. El recibo está en el portal de People desde el primer día hábil del mes siguiente.",
+      "answer": "Presentaste la renuncia y te vas a fin de mes. Te respondo las dos cosas.\n\n**La computadora:** tenés que devolver el equipo (MacBook o Dell XPS) a la oficina central o a un punto de retiro coordinado con IT, antes de tu último día hábil. IT desactiva todos tus accesos (GitHub, AWS, VPN, Google Workspace) dentro de las 24 horas de que People notifique la baja, y como parte del checklist de baja tenés que rotar o revocar tus credenciales y tokens de API personales.\n\n**El último recibo de sueldo:** los recibos digitales se descargan en el portal de People a partir del primer día hábil del mes posterior. Como te vas a fin de mes, tu último recibo va a estar disponible ahí el primer día hábil del mes siguiente.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0025647,
+      "latency_s": 7.298,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El equipo puede ser una MacBook o Dell XPS.",
+          "IT desactiva los accesos dentro de las 24 horas de que People notifique la baja.",
+          "Se desactivan los accesos a GitHub, AWS, VPN y Google Workspace.",
+          "Hay que rotar o revocar las credenciales y los tokens de API personales.",
+          "Los recibos son digitales."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002021,
+      "error": null,
+      "trace_id": "131e65e0fc50b5a6a05a5f5675140b46",
+      "thread_id": "b620c1da737444b8897b318cceebe0f2",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "q36",
+      "repetition": 3,
+      "system": "graph",
+      "type": "cross_domain",
+      "query": "Hola! Arranco el lunes y tengo mil dudas jaja: que compu me dan, que dia se cobra y a partir de cuando me puedo tomar vacaciones?",
+      "confirm": null,
+      "expected_route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Una MacBook Pro M2/M3 o un Dell XPS. Se cobra el último día hábil de cada mes. Las vacaciones corresponden con más de 6 meses en la empresa.",
+      "answer": "¡Hola, y bienvenido a Nubbix! Te respondo por partes:\n\n**Equipo:** A cada nuevo integrante se le asigna una MacBook Pro M2/M3 o un Dell XPS de gama alta con 32GB de RAM. El manual no especifica cuál te toca, así que si querés saberlo, consultalo por Slack en #it-help.\n\n**Cobro:** Los haberes se pagan el último día hábil de cada mes, por transferencia a la cuenta que declares. Los recibos digitales los podés descargar en el portal de People el primer día hábil del mes siguiente.\n\n**Vacaciones:** Tenés derecho a 14 días corridos de vacaciones anuales una vez que tengas más de 6 meses en Nubbix. Como arrancás el lunes, todavía no llegás a esos 6 meses, así que por ahora no te corresponden. Las solicitudes se ingresan en el portal de People con al menos 15 días de anticipación.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 8,
+      "cost_usd": 0.0031684,
+      "latency_s": 10.013,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Dell XPS de gama alta con 32 GB de RAM",
+          "El manual no especifica qué equipo le toca",
+          "Consultar por Slack en #it-help",
+          "Pago por transferencia a la cuenta declarada",
+          "Recibos digitales en el portal de People desde el primer día hábil del mes siguiente",
+          "14 días corridos de vacaciones anuales",
+          "Solicitudes de vacaciones en el portal de People con 15 días de anticipación"
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003402,
+      "error": null,
+      "trace_id": "d93028a36a25a43ef756ecda85a7acd8",
+      "thread_id": "437fc5c716dd4cf785bebc30bfab89b5",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    }
+  ]
+}
