@@ -61,7 +61,10 @@ reanudar                     misma traza, desde otro proceso; human_wait_s es lo
 - **Espera de la persona:** en el grafo queda en el hueco entre `consulta` y `reanudar`, así que la duración total de
   la traza la incluye, pero la de sus observaciones no. En el agente a mano es la duración de `confirmacion`.
 - **Errores:** cada intento al LLM es una observación; los que fallan llevan nivel `ERROR` y costo 0. Los cortes por
-  límite son `WARNING`. Una pausa no es un error.
+  límite son `WARNING`. Una pausa no es un error. Una herramienta que no llegó a ejecutarse, por ejemplo porque el
+  empleado rechazó el ticket, es `WARNING` y su estado empieza con «no se ejecutó».
+- **Consulta que empezó sin claves:** si se reanuda con claves, la traza cubre solo lo que sigue, y `untraced_steps`
+  dice cuántos pasos faltan. El export la acepta.
 
 **Privacidad.** Se mandan el texto de la consulta, los prompts, los fragmentos de la documentación, los tickets y las
 respuestas. No se mandan emails (el del empleado ni ningún otro: salen como `[email]`) ni las claves de los modelos. Otros

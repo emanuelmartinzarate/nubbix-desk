@@ -63,6 +63,14 @@ def test_una_llamada_fallida_no_cuenta_como_paso(full):
         wait_for(reader(full), TRACE, 0, lambda _s: None)
 
 
+def test_una_consulta_que_empezo_sin_claves_descuenta_esos_pasos(full):
+    full[2]["name"], full[2]["metadata"] = "reanudar", {"steps": 3, "untraced_steps": 2}
+    assert wait_for(reader(full), TRACE, 0, lambda _s: None) == full
+    del full[2]["metadata"]["untraced_steps"]  # empezó con claves: la primera parte todavía no llegó
+    with pytest.raises(ExportError, match="1 de 3"):
+        wait_for(reader(full), TRACE, 0, lambda _s: None)
+
+
 def test_salida_ordenada_y_estable(full):
     trace = build(TRACE, full, Mask())
     assert trace == build(TRACE, copy.deepcopy(full)[::-1], Mask())
@@ -77,6 +85,10 @@ def test_salida_ordenada_y_estable(full):
 def test_los_emails_de_demo_se_tapan_y_otro_frena_el_export(full):
     full[0]["output"] = "Hola Ana@nubbix.com, de bruno@nubbix.com"
     assert build(TRACE, full, Mask())["observations"][2]["output"] == "Hola [email], de [email]"
+    # Pegado a un salto de línea, también adentro de un JSON guardado como texto.
+    full[0]["output"] = "Hola\nana@nubbix.com"
+    full[0]["input"] = json.dumps([{"content": json.dumps({"texto": "Hola\nbruno@nubbix.com"})}])
+    build(TRACE, full, Mask())
     full[1]["metadata"] = {"nota": {"x": ["carla@otra.com"]}}
     with pytest.raises(ExportError, match="email"):
         build(TRACE, full, Mask())

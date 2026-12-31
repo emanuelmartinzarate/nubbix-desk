@@ -215,6 +215,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         skipped, ticket = review_calls(calls, toolbox)
         if ticket and not state["decisions"][ticket.id]:
             skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
+        toolbox.trace_skipped(calls, skipped)
 
         tools_used, created = list(state["tools_used"]), list(state["created_tickets"])
         results = []

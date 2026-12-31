@@ -19,7 +19,7 @@ from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import TicketClient, ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
 from desk.result import STOP_MESSAGES, stop_answer
-from desk.tracing import NO_TRACES
+from desk.tracing import NO_TRACES, Tracer
 from fakes import DESC, SCENARIOS, TICKET, USER, FakeTickets, create, text, tool, turn
 from mcp_server.validation import InvalidInput
 
@@ -398,7 +398,7 @@ async def test_open_deps_sin_indice(offline, settings, tmp_path):
 def cli(monkeypatch, settings, deps_with):
     """Corre `main` con las dependencias falsas; devuelve el código y las dependencias usadas."""
 
-    def run_cli(argv, responses=(), *, open_error=None):
+    def run_cli(argv, responses=(), *, open_error=None, tracer=None):
         deps = deps_with(list(responses))
 
         @contextlib.asynccontextmanager
@@ -407,6 +407,7 @@ def cli(monkeypatch, settings, deps_with):
                 raise open_error
             yield deps
 
+        deps.tracer = tracer or deps.tracer
         monkeypatch.setattr(handwritten_agent, "load_settings", lambda: settings)
         monkeypatch.setattr(handwritten_agent, "open_deps", fake_open_deps)
         return main(argv), deps
@@ -420,6 +421,26 @@ def test_cli_imprime_el_json(cli, capsys):
     assert code == 0
     assert json.loads(out)["answer"] == "14 días"
     assert "días" in out  # sin escapar
+
+
+@pytest.mark.parametrize("error", [None, ToolBackendError("se cayó"), KeyboardInterrupt()])
+def test_cli_manda_la_traza_aunque_falle(error, cli, capsys, monkeypatch):
+    class FlushTracer(Tracer):
+        printed = None
+
+        def flush(self, timeout_s=None):
+            assert self.printed is None
+            self.printed = capsys.readouterr().out
+
+    async def failing(*_args):
+        raise error
+
+    if error:
+        monkeypatch.setattr(handwritten_agent, "run_handwritten", failing)
+    tracer = FlushTracer()
+    with pytest.raises(KeyboardInterrupt) if isinstance(error, KeyboardInterrupt) else contextlib.nullcontext():
+        cli(["q", "--user", USER], [text("14 días")], tracer=tracer)
+    assert tracer.printed == "" if error else "14 días" in tracer.printed
 
 
 def test_cli_error_sale_con_1(cli, capsys):

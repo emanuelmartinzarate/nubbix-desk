@@ -9,6 +9,7 @@ Todos los cortes están en el `while` de `_loop`; el modelo no decide cuándo se
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import sys
@@ -117,6 +118,7 @@ async def _loop(
         skipped, ticket = review_calls(response.tool_calls, toolbox)
         if ticket and not await _confirmed(toolbox.clean_arguments(ticket), confirm, deps.tracer):
             skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
+        toolbox.trace_skipped(response.tool_calls, skipped)
         seen_calls.update(seen_keys(response.tool_calls, skipped))
         results, failed = [], False
         for call in response.tool_calls:
@@ -171,11 +173,13 @@ async def _ask_in_terminal(ticket: dict) -> bool:
     return sys.stdin.readline().strip().lower() == "s"
 
 
-async def _run_cli(query: str, user_email: str) -> tuple[DeskResult, Tracer]:
+async def _run_cli(query: str, user_email: str, tracers: list[Tracer]) -> DeskResult:
+    """Deja en `tracers` el que haya que cerrar, también si la consulta falla."""
     settings = load_settings()
     query = validate_input(query, user_email, settings.max_query_chars)
     async with open_deps(settings) as deps:
-        return await run_handwritten(query, user_email, deps, _ask_in_terminal), deps.tracer
+        tracers.append(deps.tracer)
+        return await run_handwritten(query, user_email, deps, _ask_in_terminal)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -183,17 +187,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("query", help="la consulta, entre comillas")
     parser.add_argument("--user", required=True, help="email del empleado")
     args = parser.parse_args(argv)
+    tracers: list[Tracer] = []
     try:
-        result, tracer = asyncio.run(_run_cli(args.query, args.user))
+        result = asyncio.run(_run_cli(args.query, args.user, tracers))
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), flush=True)
+        return 1 if result.stop_reason == "error" else 0
     except (ConfigError, InvalidInput, IndexNotFoundError, IndexMismatchError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except ToolBackendError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), flush=True)
-    tracer.flush()  # después del resultado: si Langfuse no responde, no lo demora
-    return 1 if result.stop_reason == "error" else 0
+    finally:  # después del resultado: si Langfuse no responde, no lo demora
+        with contextlib.suppress(KeyboardInterrupt):
+            for tracer in tracers:
+                tracer.flush()
 
 
 if __name__ == "__main__":

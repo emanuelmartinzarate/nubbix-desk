@@ -331,8 +331,13 @@ async def _run_traced(
     decision: bool | None = None, **metadata,
 ) -> DeskResult:
     """`run_graph` adentro de la raíz de su traza. La pausa la cierra, y al reanudar se abre otra en la misma."""
-    # Falta si la consulta empezó sin claves de Langfuse: queda en la traza solo lo que siga.
-    trace_id = state.get("trace_id") or deps.tracer.new_trace_id()
+    trace_id = state.get("trace_id")
+    if not trace_id and (trace_id := deps.tracer.new_trace_id()):
+        # Empezó sin claves de Langfuse y se reanuda con ellas: la traza tiene solo lo que siga.
+        so_far = _with_branches(state["budget"], state.get("outputs", []), state["parallel"])
+        metadata["untraced_steps"] = so_far.steps
+        if isinstance(graph_input, Command):  # lo guarda, por si vuelve a pausar
+            graph_input = replace(graph_input, update={"trace_id": trace_id})
     with deps.tracer.query(
         name, trace_id=trace_id, thread_id=state["thread_id"], user_email=state["user_email"],
         architecture="graph", mode="parallel" if state["parallel"] else "sequential", input=trace_input,

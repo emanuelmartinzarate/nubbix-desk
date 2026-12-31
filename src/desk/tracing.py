@@ -6,8 +6,8 @@
     reanudar → especialista:IT → …          (misma traza, después de la pausa)
 
 Es el único módulo que le habla al SDK. Todo lo que sale pasa por `Mask`, que saca emails y claves; las
-consultas, los fragmentos y las respuestas sí se mandan. Un error del SDK se ignora; que Langfuse no
-reciba la traza se avisa una sola vez, por stderr.
+consultas, los fragmentos y las respuestas sí se mandan. Un error del SDK se ignora; si Langfuse no recibe
+algo, cada `flush` lo avisa con una línea por stderr.
 """
 
 import atexit
@@ -135,6 +135,13 @@ class _SdkLog(logging.Handler):
         if found := re.search(r"\b[45]\d\d\b", record.getMessage()):
             self.status = found[0]
 
+    def take(self) -> tuple[bool, str]:
+        """Si se perdió algo desde la última vez, y con qué respuesta HTTP. Empieza a contar de nuevo."""
+        with self.lock:  # el mismo que toma `handle`: los envíos loguean desde otro hilo
+            taken = self.lost, self.status
+            self.lost, self.status = False, ""
+        return taken
+
 
 class Tracer:
     """Sin `client` es un no-op: las consultas funcionan igual y `trace_id` es None."""
@@ -145,7 +152,6 @@ class Tracer:
         self._client = client
         self._mask = mask or Mask()
         self._host = host
-        self._warned = False
         if client is None:
             return
         # Lo que registra el SDK para el cierre espera a Langfuse sin límite de tiempo: lo reemplaza `flush`.
@@ -181,7 +187,7 @@ class Tracer:
                 attributes.__enter__()
                 opened.append(attributes)
             current = self._client.start_as_current_observation(
-                name=name, as_type=as_type, trace_context={"trace_id": trace_id} if trace_id else None,
+                name=self._mask.text(name), as_type=as_type, trace_context={"trace_id": trace_id} if trace_id else None,
                 **self._mask({"input": input, **fields}),
             )
             sdk = current.__enter__()
@@ -224,10 +230,16 @@ class Tracer:
         ) as root:
             yield root
 
-    def flush(self) -> None:
-        """Manda lo que falte, con un tope de tiempo. Avisa una sola vez si algo no llegó."""
+    def flush(self, timeout_s: float | None = None) -> None:
+        """Manda lo que falte, con un tope de tiempo, y avisa si algo no llegó desde el `flush` anterior.
+
+        Sin `timeout_s`, el tope es el de una consulta: pocos segundos. Un lote puede esperar más.
+        """
         if self._client is None:
             return
+        if timeout_s is None:
+            timeout_s = _FLUSH_AFTER_LOSS_S if self._sdk_log.lost else _FLUSH_TIMEOUT_S
+
         def send():
             with contextlib.suppress(Exception):  # en un hilo, imprimiría su traceback
                 self._provider.force_flush()
@@ -238,12 +250,12 @@ class Tracer:
         sender = threading.Thread(target=send, daemon=True)
         try:
             sender.start()
-            sender.join(_FLUSH_AFTER_LOSS_S if self._sdk_log.lost else _FLUSH_TIMEOUT_S)
+            sender.join(timeout_s)
         except RuntimeError as e:  # no se pudo crear el hilo
             logger.debug("no se pudo mandar la traza: %s", e)
-        if (sender.is_alive() or self._sdk_log.lost) and not self._warned:
-            self._warned = True
-            status = f", respondió HTTP {self._sdk_log.status}" if self._sdk_log.status else ""
+        lost, code = self._sdk_log.take()
+        if sender.is_alive() or lost:
+            status = f", respondió HTTP {code}" if code else ""
             _notice(
                 f"la traza puede haber quedado incompleta: falló el envío a Langfuse ({self._host}{status}). "
                 "Revisá que esté levantado y que las claves sean de ese servidor. La respuesta no cambia."

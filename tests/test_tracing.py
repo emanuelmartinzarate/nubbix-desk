@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import dataclasses
+import http.server
 import itertools
 import json
 import logging
@@ -14,7 +15,7 @@ import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from agents.graph import resume_query, run_query
+from agents.graph import pending_confirmation, resume_query, run_query
 from agents.handwritten_agent import run_handwritten
 from desk import cli
 from desk.budget import Budget, Limits
@@ -211,7 +212,7 @@ async def test_un_corte_por_presupuesto_es_una_advertencia(desk, recorder):
 
 @pytest.mark.parametrize("reply,level", [
     ({"ok": False, "error": {"code": "NOT_FOUND", "message": "No existe"}}, "DEFAULT"),
-    (ToolBackendError("caído"), "ERROR"),
+    (ToolBackendError(f"caído con {USER}"), "ERROR"),
 ])
 async def test_herramienta_de_tickets(reply, level, desk, recorder):
     tickets = FakeTickets()
@@ -222,7 +223,45 @@ async def test_herramienta_de_tickets(reply, level, desk, recorder):
     )
     span = recorder.one("consulta/especialista:IT/get_ticket_status")
     assert (span.type, span.level) == ("tool", level)
+    assert span.status_message == ("not_found" if level == "DEFAULT" else "ToolBackendError: caído con [email]")
     assert json.loads(span.input) == {"ticket_id": "TICK-A1B2C3"}
+
+
+REJECTED_CALLS = [
+    ("search_docs", "WARNING", "no se ejecutó: Faltan argumentos"),
+    ("[email]", "WARNING", "no se ejecutó: La herramienta '[email]' no está disponible"),
+    ("create_ticket", "WARNING", "no se ejecutó: El empleado rechazó la creación del ticket"),
+    ("create_ticket", "WARNING", "no se ejecutó: Un ticket por vez"),
+]
+
+
+def rejected_turn():
+    """Sin argumentos, con un nombre inventado, el que rechaza el empleado y uno de más."""
+    return turn(tool("search_docs"), tool("ana@nubbix.com"), create(), create(category="HR"))
+
+
+def assert_rejected(spans):
+    tools = [s for s in spans if s.type == "tool"]
+    assert len(tools) == len(REJECTED_CALLS)
+    for span, (name, level, status) in zip(tools, REJECTED_CALLS):
+        assert (span.raw.name, span.level) == (name, level) and span.status_message.startswith(status)
+
+
+async def test_lo_rechazado_sin_ejecutar_se_ve_en_el_grafo(desk, recorder):
+    first = await desk.ask(router=[routed("IT")], IT=[rejected_turn()])
+    await desk.resume(first.thread_id, False, IT=[text("Listo")])
+    assert_rejected(recorder.spans())
+
+
+async def test_lo_rechazado_sin_ejecutar_se_ve_en_el_loop_a_mano(recorder, deps_with):
+    async def confirm(_ticket):
+        return False
+
+    deps = deps_with([rejected_turn(), text("Listo")])
+    deps.tracer = recorder.tracer
+    await run_handwritten("creá un ticket", USER, deps, confirm)
+    assert deps.tickets.calls == []
+    assert_rejected(recorder.spans())
 
 
 # Pausa y reanudación.
@@ -249,24 +288,35 @@ async def test_la_pausa_y_su_reanudacion_son_una_sola_traza(approve, desk, recor
     assert second.trace_id == first.trace_id and {s.trace_id for s in spans} == {first.trace_id}
     assert {s.raw.attributes["session.id"] for s in spans} == {first.thread_id}
     after = [s.path for s in spans[len(before):]]
-    ticket = ["reanudar/especialista:IT/create_ticket"] if approve else []
     assert after == [
-        "reanudar", "reanudar/especialista:IT", "reanudar/especialista:IT/confirmacion", *ticket,
+        "reanudar", "reanudar/especialista:IT", "reanudar/especialista:IT/confirmacion",
+        "reanudar/especialista:IT/create_ticket",
         "reanudar/especialista:IT/llm",
     ]
     assert json.loads(recorder.one("reanudar/especialista:IT/confirmacion").output) == {"approved": approve}
     assert sum(s.cost for s in spans if s.type == "generation") == pytest.approx(second.cost_usd)
     # La espera queda entre las dos raíces: ninguna observación la incluye, y la segunda dice cuánto fue.
     root = recorder.one("reanudar")
+    assert "untraced_steps" not in root.metadata
     assert root.raw.start_time - before[0].raw.end_time > 0.15e9
     assert 0.2 <= root.metadata["human_wait_s"] < 60
 
 
 async def test_empezo_sin_claves_y_se_reanuda_con_claves(desk, recorder):
     first = await paused(desk, tracer=NO_TRACES)
-    second = await desk.resume(first.thread_id, True, IT=[text("Listo")])
-    assert first.trace_id is None
+    # Vuelve a pausar: el trace_id nuevo tiene que quedar guardado para la segunda reanudación.
+    second = await desk.resume(first.thread_id, True, IT=[create(category="HR")])
+    async with AsyncSqliteSaver.from_conn_string(desk.db) as saver:
+        pending = await pending_confirmation(first.thread_id, USER, saver)
+        third = await resume_query(
+            first.thread_id, USER, True, desk.deps(IT=[text("Listo")]), saver, confirmation_id=pending.id
+        )
+    assert first.trace_id is None and second.stop_reason == "pendiente_confirmacion"
+    assert (third.stop_reason, third.steps, third.trace_id) == ("respuesta", 4, second.trace_id)
     assert {s.trace_id for s in recorder.spans()} == {second.trace_id}
+    roots = [s.metadata for s in recorder.spans() if s.path == "reanudar"]
+    # Los pasos de antes no están en la traza: el export los descuenta.
+    assert [(m.get("untraced_steps"), m["steps"]) for m in roots] == [(2, 3), (None, 4)]
 
 
 async def test_empezo_con_claves_y_se_reanuda_sin_claves(desk):
@@ -402,6 +452,48 @@ def server(reply: bytes | None):
         yield f"http://127.0.0.1:{listener.getsockname()[1]}"
         for connection in connections:
             connection.close()
+
+
+@pytest.fixture
+def flaky_server():
+    """Rechaza el primer envío y acepta los demás, después de 1,5 s."""
+    replies = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            replies.append(400 if not replies else 200)
+            if replies[-1] == 200:
+                time.sleep(1.5)
+            with contextlib.suppress(OSError):
+                self.send_response(replies[-1])
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as httpd:
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{httpd.server_port}", replies
+        httpd.shutdown()
+
+
+def test_una_falla_no_afecta_los_envios_siguientes(flaky_server, settings, capsys):
+    host, replies = flaky_server
+    tracer = make_tracer(with_keys(settings, langfuse_host=host))
+
+    def send(**kwargs) -> str:
+        with tracer.span("prueba"):
+            pass
+        tracer.flush(**kwargs)
+        return capsys.readouterr().err
+
+    assert "HTTP 400" in send()
+    assert send() == ""  # espera la respuesta lenta en vez de darla por perdida
+    assert replies == [400, 200]
+    assert "HTTP" not in (late := send(timeout_s=0.2)) and "incompleta" in late  # otra pérdida se avisa igual
+    assert send(timeout_s=10) == ""
 
 
 UNAUTHORIZED = b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

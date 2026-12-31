@@ -15,7 +15,7 @@ import json
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import httpx
@@ -77,7 +77,9 @@ def missing(observations: list[dict]) -> str | None:
     ):
         return "está incompleta: faltan observaciones"
     # Los pasos de la última raíz son los de toda la consulta: tiene que haber una respuesta del LLM por paso.
-    steps = int((roots[-1].get("metadata") or {}).get("steps") or 0)
+    # `untraced_steps` son los que se dieron antes de tener claves de Langfuse.
+    metadata = [root.get("metadata") or {} for root in roots]
+    steps = int(metadata[-1].get("steps") or 0) - sum(int(m.get("untraced_steps") or 0) for m in metadata)
     answered = sum(o["type"] == "GENERATION" and o.get("level") != "ERROR" for o in observations)
     if answered < steps:
         return f"está incompleta: tiene {answered} de {steps} llamadas al LLM"
@@ -101,6 +103,20 @@ def wait_for(
     raise ExportError(problem or "sigue cambiando: probá de nuevo en un rato")
 
 
+def _texts(value) -> Iterator[str]:
+    """Todos los textos de un valor, sin escapar: en un JSON, el \\n anterior a un email parece parte de él."""
+    value = _decoded(value)
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _texts(item)
+
+
 def build(trace_id: str, observations: list[dict], mask: Mask) -> dict:
     """El JSON a guardar. Lanza ExportError si hay un email que no es de la demo."""
     kept = []
@@ -117,7 +133,7 @@ def build(trace_id: str, observations: list[dict], mask: Mask) -> dict:
         "traceId": trace_id, "sessionId": first.get("sessionId"), "tags": sorted(first.get("tags") or []),
         "observations": kept,
     }
-    emails = {e.lower() for e in EMAIL.findall(json.dumps(trace, ensure_ascii=False))}
+    emails = {email.lower() for text in _texts(trace) for email in EMAIL.findall(text)}
     if emails - DEMO_EMAILS:
         raise ExportError("tiene un email que no es de la demo: no se escribe")
     return mask(trace)

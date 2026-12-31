@@ -35,6 +35,7 @@ class ToolResult:
     content: str
     status: str  # ok | not_found | correctable | fatal
     ticket_id: str | None = None  # solo cuando se creó un ticket
+    detail: str = ""  # la excepción de una falla: solo para la traza, nunca para el modelo ni el empleado
 
 
 def call_key(call: ToolCall) -> str:
@@ -174,8 +175,17 @@ class Toolbox:
         with self._tracer.span(call.name, as_type, input=call.arguments) as span:
             result = await self._execute(call, idempotency_key, approved)
             level = {"correctable": "WARNING", "fatal": "ERROR"}.get(result.status, "DEFAULT")
-            span.update(output=result.content, level=level, status_message=result.status)
+            span.update(output=result.content, level=level, status_message=result.detail or result.status)
             return result
+
+    def trace_skipped(self, calls: list[ToolCall], skipped: dict[str, ToolResult]) -> None:
+        """Deja en la traza las llamadas que no se van a ejecutar, con el motivo."""
+        for call in calls:
+            if result := skipped.get(call.id):
+                with self._tracer.span(call.name, "tool", input=call.arguments) as span:
+                    span.update(
+                        output=result.content, level="WARNING", status_message=f"no se ejecutó: {result.content}"
+                    )
 
     async def _execute(self, call: ToolCall, idempotency_key: str | None, approved: bool) -> ToolResult:
         if rejection := self._check_permission(call):
@@ -211,8 +221,11 @@ class Toolbox:
     async def _ticket(self, name: str, arguments: dict) -> ToolResult:
         try:
             body = await self._tickets.call(name, arguments)
-        except ToolBackendError:
-            return ToolResult("El sistema de tickets no está disponible en este momento.", "fatal")
+        except ToolBackendError as e:
+            return ToolResult(
+                "El sistema de tickets no está disponible en este momento.", "fatal",
+                detail=f"{type(e).__name__}: {e}",
+            )
         if not body["ok"]:
             error = body["error"]
             return ToolResult(error["message"], _ERROR_STATUS.get(error["code"], "fatal"))
