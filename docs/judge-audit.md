@@ -6,7 +6,8 @@ entre la línea de base y la corrida final.
 
 La revisión la hizo Claude, leyendo las respuestas contra los documentos de `data/corpus/`.
 
-Confirmación del usuario: pendiente
+Confirmación del usuario (31/12/2026): revisó un resumen de los cuatro casos discutibles, q34, q32, q17 y q38, y decidió que
+sigan contados como fallas. El resto de los veredictos lo revisó solo la IA.
 
 ## ¿Es estable?
 

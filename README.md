@@ -434,7 +434,7 @@ El proyecto se hizo con Claude Code. La IA escribió el código, los tests, los 
 dataset. Una persona eligió el alcance y las decisiones principales, y revisó las 40 etiquetas. El registro de pedidos, decisiones y
 quién decidió cada una está en [`docs/ai-log.md`](docs/ai-log.md); el diseño aprobado, en
 [`docs/superpowers/specs/`](docs/superpowers/specs/2026-12-28-nubbix-desk-design.md). La auditoría del juez también la hizo
-la IA y falta que la confirme una persona.
+la IA; una persona revisó un resumen de los cuatro casos discutibles y decidió dejarlos como fallas.
 
 ## Variables de entorno
 
