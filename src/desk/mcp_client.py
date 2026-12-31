@@ -67,7 +67,9 @@ class TicketClient:
     async def __aexit__(self, *exc_info) -> None:
         client, self._client = self._client, None
         if client:
-            await client.__aexit__(*exc_info)
+            # El cierre es el mismo haya o no una excepción. Si se la pasara, el SDK la devolvería envuelta en
+            # un ExceptionGroup y quien llama ya no la reconocería.
+            await client.__aexit__(None, None, None)
 
     async def call(self, tool: str, arguments: dict) -> dict:
         if self._client is None:

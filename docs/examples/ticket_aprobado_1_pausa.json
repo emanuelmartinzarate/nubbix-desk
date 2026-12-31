@@ -1,0 +1,13 @@
+{
+  "query": "Abrime un ticket, porfa: el monitor de mi escritorio parpadea desde ayer.",
+  "route": [
+    "IT"
+  ],
+  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: IT\nDescripción: El monitor de mi escritorio parpadea desde ayer.\n\nPara crearlo:\npython src/main.py --resume 7bc53fcdcb6a47e6bea19f9efa514f42 --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume 7bc53fcdcb6a47e6bea19f9efa514f42 --user ana@nubbix.com --reject",
+  "tools_used": [],
+  "steps": 2,
+  "stop_reason": "pendiente_confirmacion",
+  "cost_usd": 0.000446,
+  "trace_id": null,
+  "thread_id": "7bc53fcdcb6a47e6bea19f9efa514f42"
+}

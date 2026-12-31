@@ -1,0 +1,15 @@
+{
+  "query": "Quiero comprar una licencia de software de USD 900, ¿quién la tiene que aprobar?",
+  "route": [
+    "Finance"
+  ],
+  "answer": "Para una licencia de software de USD 900 se necesitan dos aprobaciones: la de tu **Manager directo** y la del **VP del área**. Eso aplica para montos entre USD 200 y USD 2000.\n\nComo referencia, si fuera menor a USD 200 alcanzaría con el Manager directo, y si superara los USD 2000 se requeriría comparativa de al menos 2 presupuestos y aprobación del CFO.",
+  "tools_used": [
+    "search_docs"
+  ],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0007847,
+  "trace_id": null,
+  "thread_id": "687d066a54b64e0396ce4870a4238645"
+}

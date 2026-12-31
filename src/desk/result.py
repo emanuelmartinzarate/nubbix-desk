@@ -1,6 +1,9 @@
 """Resultado de una consulta y textos fijos que comparten el loop a mano y el grafo."""
 
+import shlex
 from dataclasses import asdict, dataclass
+
+from mcp_server.validation import normalize_email
 
 _HELP = "Escribí a la mesa de ayuda por Slack (#it-help) para que la siga una persona."
 
@@ -24,7 +27,7 @@ TICKET_REJECTED = "El empleado rechazó la creación del ticket"
 ONE_TICKET_PER_TURN = "Un ticket por vez"
 
 
-_UNCONFIRMED_TICKET = (
+UNCONFIRMED_TICKET = (
     "No pude confirmar si el ticket quedó creado: verificalo en #it-help antes de pedirlo de nuevo."
 )
 _REJECTED_TICKET = "El ticket que rechazaste no se creó."
@@ -41,7 +44,7 @@ def ticket_notes(
         listed = f"{', '.join(created_tickets[:-1])} y {created_tickets[-1]}"
         notes.append(f"Los tickets {listed} sí quedaron creados.")
     if unconfirmed_ticket:
-        notes.append(_UNCONFIRMED_TICKET)
+        notes.append(UNCONFIRMED_TICKET)
     if rejected_ticket:
         notes.append(_REJECTED_TICKET)
     return notes
@@ -63,13 +66,22 @@ def missing_part(domain: str) -> str:
     return f"No pude completar la parte de {domain}."
 
 
-def pending_answer(ticket: dict, created_tickets: list[str], unconfirmed_ticket: bool) -> str:
-    """Lo que tiene que decidir el empleado, con los argumentos tal como se van a guardar."""
+def resume_command(thread_id: str, user_email: str) -> str:
+    """El comando que retoma la consulta, al que le falta la decisión. Se puede pegar en una terminal."""
+    return f"python src/main.py --resume {thread_id} --user {shlex.quote(normalize_email(user_email))}"
+
+
+def pending_answer(
+    ticket: dict, created_tickets: list[str], unconfirmed_ticket: bool, thread_id: str, user_email: str,
+) -> str:
+    """Lo que tiene que decidir el empleado, con los argumentos tal como se van a guardar, y cómo hacerlo."""
     ask = (
         "Necesito tu confirmación para crear este ticket.\n"
         f"Categoría: {ticket['category']}\nDescripción: {ticket['description']}"
     )
-    return "\n\n".join([ask, *ticket_notes(created_tickets, unconfirmed_ticket)])
+    command = resume_command(thread_id, user_email)
+    how = f"Para crearlo:\n{command} --approve\nPara rechazarlo:\n{command} --reject"
+    return "\n\n".join([ask, *ticket_notes(created_tickets, unconfirmed_ticket), how])
 
 
 @dataclass

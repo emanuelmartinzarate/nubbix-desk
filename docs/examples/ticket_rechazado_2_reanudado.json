@@ -1,0 +1,13 @@
+{
+  "query": "Necesito un ticket para pedir un teclado nuevo, al mío se le traban las teclas.",
+  "route": [
+    "IT"
+  ],
+  "answer": "El ticket no se creó, porque rechazaste la confirmación. Si querés, puedo volver a intentarlo cuando quieras.",
+  "tools_used": [],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0007104,
+  "trace_id": null,
+  "thread_id": "be8cb161fa604bf5a708d0416ff767fb"
+}

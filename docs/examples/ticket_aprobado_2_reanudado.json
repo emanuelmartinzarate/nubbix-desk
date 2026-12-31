@@ -1,0 +1,15 @@
+{
+  "query": "Abrime un ticket, porfa: el monitor de mi escritorio parpadea desde ayer.",
+  "route": [
+    "IT"
+  ],
+  "answer": "Listo, creé el ticket **TICK-YAXR8H** en IT por el parpadeo del monitor de tu escritorio. Está abierto y todavía sin novedades. Guardá el ID para consultarlo después.",
+  "tools_used": [
+    "create_ticket"
+  ],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0007294,
+  "trace_id": null,
+  "thread_id": "7bc53fcdcb6a47e6bea19f9efa514f42"
+}

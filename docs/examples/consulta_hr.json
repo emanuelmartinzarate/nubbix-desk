@@ -1,0 +1,15 @@
+{
+  "query": "Me caso en marzo, ¿cuántos días de licencia me corresponden?",
+  "route": [
+    "HR"
+  ],
+  "answer": "Por casamiento te corresponden **10 días corridos** de licencia remunerada, según la política de Licencias y Vacaciones.\n\nSi necesitás más detalles sobre cómo solicitarla o si tenés alguna duda puntual, consultalo con el equipo de People (Recursos Humanos).",
+  "tools_used": [
+    "search_docs"
+  ],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0006175,
+  "trace_id": null,
+  "thread_id": "9d4f5a963ddf4540bb17c8c8ba63d29c"
+}

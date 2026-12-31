@@ -1,0 +1,13 @@
+{
+  "query": "Necesito un ticket para pedir un teclado nuevo, al mío se le traban las teclas.",
+  "route": [
+    "IT"
+  ],
+  "answer": "Necesito tu confirmación para crear este ticket.\nCategoría: IT\nDescripción: Pide un teclado nuevo porque al suyo se le traban las teclas.\n\nPara crearlo:\npython src/main.py --resume be8cb161fa604bf5a708d0416ff767fb --user ana@nubbix.com --approve\nPara rechazarlo:\npython src/main.py --resume be8cb161fa604bf5a708d0416ff767fb --user ana@nubbix.com --reject",
+  "tools_used": [],
+  "steps": 2,
+  "stop_reason": "pendiente_confirmacion",
+  "cost_usd": 0.0004483,
+  "trace_id": null,
+  "thread_id": "be8cb161fa604bf5a708d0416ff767fb"
+}

@@ -1,0 +1,15 @@
+{
+  "query": "¿Cómo viene mi ticket TICK-YAXR8H?",
+  "route": [
+    "IT"
+  ],
+  "answer": "Tu ticket **TICK-YAXR8H** es de IT y trata de que el monitor de tu escritorio parpadea desde ayer.\n\nEstá **abierto**, pero todavía no tiene novedades: aún no fue tomado ni atendido.",
+  "tools_used": [
+    "get_ticket_status"
+  ],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0007152,
+  "trace_id": null,
+  "thread_id": "1fb71e3f31e04c82b64e961450cfefbb"
+}

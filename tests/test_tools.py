@@ -309,6 +309,12 @@ async def test_server_que_no_arranca(tmp_path, monkeypatch):
             pass
 
 
+async def test_al_cerrar_no_se_envuelve_la_excepcion_de_quien_lo_usa(tmp_path):
+    with pytest.raises(KeyError):  # el SDK la devolvería dentro de un ExceptionGroup
+        async with TicketClient(tmp_path / "t.db"):
+            raise KeyError("x")
+
+
 async def test_cliente_cerrado(tmp_path):
     with pytest.raises(ToolBackendError):
         await TicketClient(tmp_path / "t.db").call("get_ticket_status", {})

@@ -1,0 +1,15 @@
+{
+  "query": "¿Cada cuánto vence la contraseña de Google Workspace y qué largo mínimo tiene que tener?",
+  "route": [
+    "IT"
+  ],
+  "answer": "Según el manual de IT y Seguridad, las contraseñas de Google Workspace **vencen cada 90 días** y tienen que tener **un mínimo de 16 caracteres**.",
+  "tools_used": [
+    "search_docs"
+  ],
+  "steps": 3,
+  "stop_reason": "respuesta",
+  "cost_usd": 0.0008232,
+  "trace_id": null,
+  "thread_id": "226ec4d6f50a4d04a740d42081ba75f0"
+}
