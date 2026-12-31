@@ -207,8 +207,8 @@ async def call_llm(
                 remaining = max(0.0, budget.remaining_s - spent_s)
                 if e.retry_after_s is not None:
                     delay = e.retry_after_s
-                    if delay >= remaining:  # antes no va a contestar: no tiene sentido esperar
-                        raise BudgetExceeded("max_tiempo") from e
+                    if delay >= remaining:  # no va a contestar a tiempo: es una falla suya, no falta de tiempo
+                        raise
                 await sleep(min(delay, remaining))
                 spent_s += min(delay, remaining)
                 if delay >= remaining:

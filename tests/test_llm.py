@@ -280,15 +280,16 @@ async def test_espera_lo_que_pide_retry_after(settings):
     assert delays == [20] and b.elapsed_s >= 20
 
 
-async def test_si_retry_after_no_entra_en_el_tiempo_corta_sin_esperar(settings):
+async def test_si_retry_after_no_entra_en_el_tiempo_es_una_falla_del_proveedor(settings):
+    """Corta sin esperar, y no dice que se agotó el tiempo: quedaba."""
     llm, b, delays = FakeLLM([TransientLLMError("429", retry_after_s=20), text("ok")]), budget(elapsed_s=45), []
 
     async def sleep(delay):
         delays.append(delay)
 
-    with pytest.raises(BudgetExceeded) as e:
+    with pytest.raises(TransientLLMError, match="429"):
         await ask(llm, b, settings, sleep=sleep)
-    assert (e.value.reason, len(llm.calls), delays) == ("max_tiempo", 1, [])
+    assert (len(llm.calls), delays) == (1, [])
     assert b.elapsed_s == pytest.approx(45, abs=0.5)  # lo que no se esperó no se cobra
 
 

@@ -254,6 +254,11 @@ async def test_un_error_del_llm_corta_y_cobra_el_tiempo(error, deps_with, caplog
     assert "detalle interno" in caplog.text
 
 
+async def test_una_espera_del_proveedor_que_no_entra_es_error_y_no_falta_de_tiempo(deps_with):
+    s = await run(deps_with([TransientLLMError("429", retry_after_s=3600)]))
+    assert (s["stop_reason"], s["answer"]) == ("error", STOP_MESSAGES["error"])
+
+
 async def test_falla_inesperada_de_la_busqueda_es_error_sin_detalles(deps_with, caplog):
     class Broken:
         def embed_query(self, query):
@@ -277,6 +282,19 @@ async def test_un_alta_sin_confirmar_se_avisa(reply, deps_with):
     s = await run(deps_with([create()], tickets=tickets), True)
     assert (s["stop_reason"], s["tools_used"], s["unconfirmed_ticket"]) == ("error", ["create_ticket"], True)
     assert s["answer"] == stop_answer("error", [], unconfirmed_ticket=True)
+
+
+async def test_el_alta_corre_primero_y_el_modelo_recibe_los_resultados_en_su_orden(deps_with):
+    step = turn(
+        tool("search_docs", query="mail"), create(), tool("get_ticket_status", ticket_id="TICK-A1B2C3"),
+    )
+    deps = deps_with([step, text("Listo")])
+    s = await run(deps, True)
+    assert [name for name, _ in deps.tickets.calls] == ["create_ticket", "get_ticket_status"]
+    assert s["tools_used"][0] == "create_ticket"
+    results = deps.llm.calls[1]["messages"][-1]["content"]
+    assert [r["tool_use_id"] for r in results] == [c.id for c in step.tool_calls]
+    assert results[0]["content"].startswith("[") and "TICK-A1B2C3" in results[1]["content"]
 
 
 async def test_un_fatal_despues_de_crear_corta_y_nombra_el_ticket(deps_with):
