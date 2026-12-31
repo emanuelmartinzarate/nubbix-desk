@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -36,3 +37,14 @@ def test_ingest_embedding_failure_exit_1(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ingest, "get_embedder", lambda settings: Boom())
     assert ingest.main(["--index-dir", str(tmp_path)]) == 1
     assert "red caída" in capsys.readouterr().err
+
+
+def test_ingest_sin_el_documento_de_un_area_falla(tmp_path, monkeypatch, capsys):
+    corpus = tmp_path / "corpus"
+    shutil.copytree("data/corpus", corpus)
+    (corpus / "finance_processes.md").write_text("", encoding="utf-8")
+    monkeypatch.setenv("CORPUS_DIR", str(corpus))
+    assert ingest.main(["--index-dir", str(tmp_path / "idx")]) == 2
+    err = capsys.readouterr().err
+    assert "finance_processes.md" in err and "it_manual.md" not in err
+    assert not (tmp_path / "idx").exists()

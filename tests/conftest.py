@@ -9,7 +9,7 @@ import pytest
 
 from desk.config import Settings, load_settings
 from desk.deps import Deps
-from desk.rag.corpus import load_corpus
+from desk.rag.corpus import corpus_hash, load_corpus
 from desk.rag.index_store import open_index, write_index
 from fakes import FakeLLM, FakeTickets
 from ingest.chunking import chunk_corpus
@@ -59,7 +59,8 @@ def headers_chunks():
 def index_dir(tmp_path, headers_chunks, embedder):
     """Índice del corpus real construido con el embedder falso en tmp."""
     path = tmp_path / "index"
-    write_index(headers_chunks, embedder, {"max_chars": 1200}, "sha-test", path)
+    sha = corpus_hash(load_corpus(Path("data/corpus")))
+    write_index(headers_chunks, embedder, {"max_chars": 1200}, sha, path)
     return path
 
 

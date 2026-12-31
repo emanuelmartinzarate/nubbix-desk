@@ -7,6 +7,7 @@ Layout en index_dir:
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,10 +15,11 @@ from pathlib import Path
 import chromadb
 from chromadb.errors import NotFoundError
 
-from desk.config import ConfigError
+from desk.config import ConfigError, Settings
+from desk.rag.corpus import corpus_hash, load_corpus
 from desk.rag.embeddings import Embedder
 from desk.rag.lexical import LexicalIndex
-from desk.rag.models import Chunk
+from desk.rag.models import DOMAIN_SOURCES, Chunk
 
 
 class IndexNotFoundError(Exception):
@@ -25,7 +27,7 @@ class IndexNotFoundError(Exception):
 
 
 class IndexMismatchError(Exception):
-    """El índice se construyó con otro modelo de embeddings que el configurado."""
+    """El índice no sirve para la configuración o el corpus de ahora, o está incompleto: hay que re-ingestar."""
 
 
 COLLECTION = "headers__local"  # chunking por encabezados + embedder local
@@ -58,14 +60,29 @@ def _lexical_path(index_dir: Path, collection: str) -> Path:
     return Path(index_dir) / "bm25" / f"{collection}.json"
 
 
+def strategy_params(settings: Settings) -> dict:
+    """Los parámetros del chunking que van en la ficha."""
+    return {"max_chars": settings.headers_max_chars}
+
+
+def _missing_sources(chunks: Iterable[Chunk]) -> str:
+    """Los documentos de alguna área que no tienen ningún fragmento, o vacío."""
+    return ", ".join(sorted(set(DOMAIN_SOURCES.values()) - {c.source for c in chunks}))
+
+
 def write_index(
     chunks: list[Chunk], embedder: Embedder, strategy_params: dict, corpus_sha256: str, index_dir: Path,
 ) -> Manifest:
     if not chunks:
         raise ConfigError("no hay chunks para indexar: revisá CORPUS_DIR (no se encontraron documentos .md)")
+    if missing := _missing_sources(chunks):
+        raise ConfigError(f"no hay chunks de {missing}: revisá que esté en CORPUS_DIR y no esté vacío")
     name = COLLECTION
     # Se embebe antes de borrar nada: si el embedder falla, el índice anterior queda intacto.
     vectors = embedder.embed_documents([c.text for c in chunks])
+    # La ficha se borra primero y se escribe al final: si la ingesta se corta en el medio, el índice no abre.
+    path = _manifest_path(index_dir, name)
+    path.unlink(missing_ok=True)
     client = _client(index_dir)
     if name in [c.name if hasattr(c, "name") else c for c in client.list_collections()]:
         client.delete_collection(name)  # idempotente: re-ingestar reemplaza
@@ -87,7 +104,6 @@ def write_index(
         corpus_sha256=corpus_sha256, chunk_count=len(chunks),
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
-    path = _manifest_path(index_dir, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(asdict(manifest), ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
@@ -110,7 +126,7 @@ def open_index(index_dir: Path, embedder_model: str) -> Index:
     name = COLLECTION
     path = _manifest_path(index_dir, name)
     missing = IndexNotFoundError(
-        f"no existe el índice {name!r} en {index_dir}. Construilo con: {INGEST_COMMAND}"
+        f"no existe el índice {name!r} en {index_dir}, o su ingesta quedó a medias. Construilo con: {INGEST_COMMAND}"
     )
     if not path.exists() or not _lexical_path(index_dir, name).exists():
         raise missing
@@ -130,4 +146,30 @@ def open_index(index_dir: Path, embedder_model: str) -> Index:
                    chunk_index=m["chunk_index"], char_start=m["char_start"], char_end=m["char_end"], text=doc)
         for cid, doc, m in zip(data["ids"], data["documents"], data["metadatas"])
     }
+    if len(chunks) != manifest.chunk_count:
+        raise IndexMismatchError(
+            f"el índice {name!r} está incompleto: tiene {len(chunks)} fragmentos y su ficha dice "
+            f"{manifest.chunk_count}. Re-ingestá con: {INGEST_COMMAND}"
+        )
+    if absent := _missing_sources(chunks.values()):
+        raise IndexMismatchError(f"el índice {name!r} no tiene nada de {absent}. Re-ingestá con: {INGEST_COMMAND}")
     return Index(manifest, collection, chunks, LexicalIndex.load(_lexical_path(index_dir, name)))
+
+
+def open_current_index(settings: Settings) -> Index:
+    """El índice configurado. Lanza IndexMismatchError si no es el de los documentos de ahora.
+
+    Es un error y no un aviso, igual que con otro modelo de embeddings: contestaría con reglas que ya no valen, y
+    re-ingestar tarda segundos. Sin documentos en CORPUS_DIR no hay con qué comparar y el índice se usa igual.
+    """
+    index = open_index(settings.index_dir, settings.local_embedding_model)
+    docs = load_corpus(settings.corpus_dir)
+    if not docs:
+        return index
+    if index.manifest.corpus_sha256 != corpus_hash(docs):
+        changed = f"los documentos de {settings.corpus_dir} cambiaron"
+    elif index.manifest.strategy_params != strategy_params(settings):
+        changed = "HEADERS_MAX_CHARS cambió"
+    else:
+        return index
+    raise IndexMismatchError(f"{changed} desde la última ingesta. Re-ingestá con: {INGEST_COMMAND}")

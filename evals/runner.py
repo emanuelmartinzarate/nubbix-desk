@@ -47,7 +47,7 @@ from desk.llm import AnthropicClient, LLMClient, LLMResponse
 from desk.mcp_client import TicketClient, clean_text
 from desk.pricing import load_pricing_table
 from desk.rag.embeddings import Embedder, get_embedder
-from desk.rag.index_store import Index, IndexMismatchError, IndexNotFoundError, open_index
+from desk.rag.index_store import Index, IndexMismatchError, IndexNotFoundError, open_current_index
 from desk.result import DeskResult
 from desk.tracing import Tracer, make_tracer
 from evals.judge import PROMPT_VERSION as JUDGE_PROMPT
@@ -372,7 +372,7 @@ def open_shared(settings: Settings, *, with_judge: bool, parallel: bool) -> Shar
         async def check() -> float:
             return await check_judge(settings, client)
 
-    index = open_index(settings.index_dir, settings.local_embedding_model)
+    index = open_current_index(settings)
     embedder = get_embedder(settings)
     embedder.embed_query("vacaciones")  # la primera es más lenta y no tiene que pagarla ningún caso
     return Shared(
