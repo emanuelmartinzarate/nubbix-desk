@@ -43,13 +43,18 @@ _AREA_TOPICS = {
 }
 _TICKETS_ARE_MINE = (
     "Crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, incluso uno de los de arriba. "
-    "Nunca lo descartes: hacelo con tus herramientas. Ante un problema técnico sin ese pedido, seguí "
-    "sugiriendo crear un ticket."
+    "Nunca lo descartes ni lo derives a otra área. Si pide un ticket y contó el problema, llamá a "
+    "create_ticket antes de escribir nada: la confirmación la pide el sistema, no la pidas en el texto. "
+    "Ante un problema técnico sin ese pedido, seguí sugiriendo crear un ticket."
 )
 _TICKETS_ARE_ITS = (
     "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "
     "está atendiendo. Descartalos junto con el problema que cuentan: no digas a quién pedirle el ticket ni "
     "opines sobre ese problema. Contestá solo la pregunta aparte sobre la documentación, si hay una."
+)
+_NO_ONE_DOES_TICKETS = (
+    "Los tickets los crea IT, que no participa en esta consulta. Si el empleado pide uno, decile claramente "
+    "que no se creó ningún ticket y que lo puede pedir en una consulta aparte."
 )
 
 logger = logging.getLogger("nubbix.specialist")
@@ -113,7 +118,10 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         system = systems[state["domain"]]
         if others := state["peers"]:
             listed = "\n".join(f"- {_AREA_NAMES[d]}: {_AREA_TOPICS[d]}." for d in others)
-            tickets = _TICKETS_ARE_MINE if state["domain"] == "IT" else _TICKETS_ARE_ITS
+            if state["domain"] == "IT":
+                tickets = _TICKETS_ARE_MINE
+            else:
+                tickets = _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
             system += render(shared, others=listed, tickets=tickets, area=_AREA_NAMES[state["domain"]])
         return system
 

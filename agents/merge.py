@@ -14,13 +14,20 @@ class MergeError(Exception):
     """El modelo devolvió un texto vacío o cortado, que no se puede usar."""
 
 
-async def merge_parts(query: str, parts: dict[str, str], deps: Deps, budget: Budget) -> str:
+async def merge_parts(
+    query: str, parts: dict[str, str], ticket_facts: list[dict], deps: Deps, budget: Budget
+) -> str:
     """Una respuesta con lo que dicen las partes (dominio → texto).
+
+    `ticket_facts`: lo que pasó con cada alta, según el estado y no según lo que escribió un modelo.
 
     BudgetExceeded y los errores del LLM se propagan: los maneja el grafo.
     """
     # En JSON, ningún texto puede hacerse pasar por otra parte ni por una instrucción.
-    content = {"consulta": query, "partes": [{"area": d, "texto": t} for d, t in parts.items()]}
+    content = {
+        "consulta": query, "partes": [{"area": d, "texto": t} for d, t in parts.items()],
+        "hechos_tickets": ticket_facts,
+    }
     response = await call_llm(
         deps.llm, budget, deps.settings, model=deps.settings.merge_model,
         system=load_prompt(PROMPT_VERSION).system,

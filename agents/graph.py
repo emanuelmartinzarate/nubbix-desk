@@ -70,6 +70,7 @@ def _output(state: SpecialistState) -> dict:
         "stop_reason": state.get("stop_reason") or "error", "tools_used": state.get("tools_used", []),
         "created_tickets": state.get("created_tickets", []),
         "unconfirmed_ticket": state.get("unconfirmed_ticket", False) or _ticket_in_doubt(state),
+        "rejected_tickets": list(state.get("decisions", {}).values()).count(False),
         "steps": budget.steps, "cost_usd": budget.cost_usd, "elapsed_s": budget.elapsed_s,
     }
 
@@ -89,34 +90,49 @@ def _with_branches(budget: dict, outputs: list[dict], parallel: bool) -> Budget:
     return total
 
 
-def _tickets(outputs: list[dict]) -> tuple[list[str], bool]:
-    """Los tickets creados y si quedó alguno sin confirmar."""
+def _tickets(outputs: list[dict]) -> tuple[list[str], bool, bool]:
+    """Los tickets creados, si quedó alguno sin confirmar y si hay un rechazo que nadie contó.
+
+    El rechazo lo cuenta el propio especialista al contestar: solo falta avisarlo si se cortó después.
+    """
     return (
         [ticket for o in outputs for ticket in o["created_tickets"]],
         any(o["unconfirmed_ticket"] for o in outputs),
+        any(o["rejected_tickets"] and o["stop_reason"] != "respuesta" for o in outputs),
     )
+
+
+def _ticket_facts(outputs: list[dict]) -> list[dict]:
+    """Lo que pasó con cada alta, para el merge. Sale del estado de las ramas, nunca de sus textos."""
+    facts = []
+    for o in outputs:
+        facts += [{"estado": "creado", "ticket": ticket} for ticket in o["created_tickets"]]
+        facts += [{"estado": "rechazado"}] * o["rejected_tickets"]
+        facts += [{"estado": "sin_confirmar"}] * o["unconfirmed_ticket"]
+    return facts
 
 
 async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget) -> tuple[str, str]:
     """La respuesta final y su `stop_reason`, a partir de las ramas ya ordenadas."""
     parts = {o["domain"]: o["answer"] for o in outputs if o["stop_reason"] == "respuesta"}
     cut = [o for o in outputs if o["stop_reason"] != "respuesta"]
-    created, unconfirmed = _tickets(outputs)
+    created, unconfirmed, rejected = _tickets(outputs)
     if not parts:
         reason = cut[0]["stop_reason"]
-        return stop_answer(reason, created, unconfirmed_ticket=unconfirmed), reason
+        answer = stop_answer(reason, created, unconfirmed_ticket=unconfirmed, rejected_ticket=rejected)
+        return answer, reason
 
     stop_reason = cut[0]["stop_reason"] if cut else "respuesta"
     if len(parts) == 1:  # no hay nada que integrar: pasa tal cual
         [text] = parts.values()
     else:
         try:
-            text = await merge_parts(query, parts, deps, budget)
+            text = await merge_parts(query, parts, _ticket_facts(outputs), deps, budget)
         except Exception as e:  # si además hay una rama cortada, manda el motivo del merge
             text, stop_reason = join_parts(parts), _failure_reason("el merge", e)
     notes = [missing_part(o["domain"]) for o in cut]
     # Los que el texto ya nombra no se repiten.
-    notes += ticket_notes([ticket for ticket in created if ticket not in text], unconfirmed)
+    notes += ticket_notes([ticket for ticket in created if ticket not in text], unconfirmed, rejected)
     return "\n\n".join([text, " ".join(notes)] if notes else [text]), stop_reason
 
 
@@ -222,14 +238,13 @@ async def run_graph(graph: CompiledStateGraph, graph_input: Any, request: dict) 
     except Exception as e:
         _failure_reason("la lectura del estado guardado", e)
     budget = _with_branches(state["budget"], outputs, state["parallel"])
-    created, unconfirmed = _tickets(outputs)
+    created, unconfirmed, rejected = _tickets(outputs)
     if ticket:
         return _result(
             state, outputs, budget, pending_answer(ticket, created, unconfirmed), "pendiente_confirmacion"
         )
-    return _result(
-        state, outputs, budget, stop_answer("error", created, unconfirmed_ticket=unconfirmed), "error"
-    )
+    answer = stop_answer("error", created, unconfirmed_ticket=unconfirmed, rejected_ticket=rejected)
+    return _result(state, outputs, budget, answer, "error")
 
 
 async def run_query(

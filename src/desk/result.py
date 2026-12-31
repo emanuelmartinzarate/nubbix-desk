@@ -27,10 +27,13 @@ ONE_TICKET_PER_TURN = "Un ticket por vez"
 _UNCONFIRMED_TICKET = (
     "No pude confirmar si el ticket quedó creado: verificalo en #it-help antes de pedirlo de nuevo."
 )
+_REJECTED_TICKET = "El ticket que rechazaste no se creó."
 
 
-def ticket_notes(created_tickets: list[str], unconfirmed_ticket: bool) -> list[str]:
-    """Las frases que cuentan qué altas se hicieron, o pudieron haberse hecho."""
+def ticket_notes(
+    created_tickets: list[str], unconfirmed_ticket: bool, rejected_ticket: bool = False
+) -> list[str]:
+    """Las frases que cuentan qué altas se hicieron, pudieron haberse hecho o se rechazaron."""
     notes = []
     if len(created_tickets) == 1:
         notes.append(f"El ticket {created_tickets[0]} sí quedó creado.")
@@ -39,15 +42,21 @@ def ticket_notes(created_tickets: list[str], unconfirmed_ticket: bool) -> list[s
         notes.append(f"Los tickets {listed} sí quedaron creados.")
     if unconfirmed_ticket:
         notes.append(_UNCONFIRMED_TICKET)
+    if rejected_ticket:
+        notes.append(_REJECTED_TICKET)
     return notes
 
 
-def stop_answer(reason: str, created_tickets: list[str], *, unconfirmed_ticket: bool = False) -> str:
+def stop_answer(
+    reason: str, created_tickets: list[str], *, unconfirmed_ticket: bool = False,
+    rejected_ticket: bool = False,
+) -> str:
     """El mensaje de un corte. Lo que sí se hizo, o pudo haberse hecho, no se oculta.
 
     `unconfirmed_ticket`: un alta aprobada falló sin saberse si el server llegó a guardar el ticket.
     """
-    return " ".join([STOP_MESSAGES[reason], *ticket_notes(created_tickets, unconfirmed_ticket)])
+    notes = ticket_notes(created_tickets, unconfirmed_ticket, rejected_ticket)
+    return " ".join([STOP_MESSAGES[reason], *notes])
 
 
 def missing_part(domain: str) -> str:

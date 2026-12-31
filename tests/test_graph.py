@@ -113,6 +113,7 @@ async def test_dos_dominios_se_integran(parallel, run):
     assert json.loads(call["messages"][0]["content"]) == {
         "consulta": QUERY,
         "partes": [{"area": "HR", "texto": "Parte HR"}, {"area": "Finance", "texto": "Parte Finance"}],
+        "hechos_tickets": [],
     }
 
 
@@ -195,7 +196,17 @@ async def test_con_varios_dominios_los_tickets_son_siempre_de_it(run):
     for domain, area in [("HR", "Recursos Humanos"), ("Finance", "Finanzas")]:
         assert mine not in systems[domain]
         rule = f"Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}"
-        assert rule in systems[domain]
+        assert rule in systems[domain] and "no se creó ningún ticket" not in systems[domain]
+
+
+async def test_sin_it_en_la_ruta_no_se_dice_que_it_atiende_el_ticket(run):
+    _, deps = await run(
+        router=[routed("HR", "Finance")], HR=[text("a")], Finance=[text("b")], merge=[text("ab")],
+    )
+    for domain in ("HR", "Finance"):
+        system = " ".join(dict(deps.llm.calls)[domain]["system"].split())
+        assert "los atiende IT" not in system
+        assert "no se creó ningún ticket y que lo puede pedir en una consulta aparte" in system
 
 
 async def test_al_reanudar_el_prompt_es_el_mismo_que_antes_de_la_pausa(run, tmp_path):
@@ -346,6 +357,86 @@ async def test_al_reanudar_no_se_pierde_el_gasto_ni_se_repite_nada(run, tmp_path
     assert (s["stop_reason"], s["answer"]) == ("respuesta", f"Creé {TICKET_ID}. Día 5")
     assert (s["budget"]["steps"], s["budget"]["cost_usd"]) == (6, pytest.approx(0.006))
     assert deps.llm.roles == ["IT", "merge"] and len(deps.tickets.calls) == 1
+
+
+CANNOT_CREATE = "Día 5. No puedo crear el ticket desde acá."
+
+
+def merge_payload(deps) -> dict:
+    [call] = [c for role, c in deps.llm.calls if role == "merge"]
+    return json.loads(call["messages"][0]["content"])
+
+
+@pytest.mark.parametrize("approve,it,fact", [
+    # El texto de IT no nombra el ID ni el rechazo: los hechos no salen de ahí.
+    (True, "Listo", {"estado": "creado", "ticket": TICKET_ID}),
+    (False, "Entendido", {"estado": "rechazado"}),
+], ids=["creado", "rechazado"])
+async def test_el_merge_recibe_lo_que_paso_con_el_ticket(approve, it, fact, run):
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, router=[routed("IT", "Finance")], IT=[create(), text(it)],
+        Finance=[text(CANNOT_CREATE)], merge=[text(f"Ticket {TICKET_ID}. Día 5")],
+    )
+    s = await resume(deps, saver, r.thread_id, approve)
+    assert s["stop_reason"] == "respuesta"
+    assert merge_payload(deps) == {
+        "consulta": QUERY,
+        "partes": [{"area": "IT", "texto": it}, {"area": "Finance", "texto": CANNOT_CREATE}],
+        "hechos_tickets": [fact],
+    }
+
+
+async def three_paused(run, saver, it, **kw):
+    """HR y Finance contestan; IT pide un ticket y después sigue con `it`."""
+    return await run(
+        saver=saver, router=[routed("HR", "IT", "Finance")], HR=[text("14 días")], IT=[create(), *it],
+        Finance=[text("Día 5")], merge=[text("14 días. Día 5")], **kw,
+    )
+
+
+async def test_el_merge_se_entera_de_un_alta_sin_confirmar(run):
+    tickets, saver = FakeTickets(), InMemorySaver()
+    tickets.reply = ToolBackendError("timeout")
+    r, deps = await three_paused(run, saver, [], tickets=tickets)
+    s = await resume(deps, saver, r.thread_id, True)
+    assert merge_payload(deps)["hechos_tickets"] == [{"estado": "sin_confirmar"}]
+    assert "No pude confirmar si el ticket quedó creado" in s["answer"]
+
+
+async def test_dos_tickets_dan_dos_hechos(run):
+    saver = InMemorySaver()
+    r, deps = await three_paused(run, saver, [create(category="HR"), text("Listo")])
+    s = await resume(deps, saver, r.thread_id, True)
+    assert s["__interrupt__"]
+    await resume(deps, saver, r.thread_id, False)
+    assert merge_payload(deps)["hechos_tickets"] == [
+        {"estado": "creado", "ticket": TICKET_ID}, {"estado": "rechazado"},
+    ]
+
+
+REJECTED = "El ticket que rechazaste no se creó."
+
+
+async def test_un_rechazo_se_avisa_si_it_se_corta_despues(run):
+    saver = InMemorySaver()
+    r, deps = await three_paused(run, saver, [FatalLLMError("x")])
+    s = await resume(deps, saver, r.thread_id, False)
+    assert s["answer"] == f"14 días. Día 5\n\nNo pude completar la parte de IT. {REJECTED}"
+    assert merge_payload(deps)["hechos_tickets"] == [{"estado": "rechazado"}]
+
+
+async def test_un_rechazo_se_avisa_aunque_se_corten_todas(run):
+    saver = InMemorySaver()
+    r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), FatalLLMError("x")])
+    s = await resume(deps, saver, r.thread_id, False)
+    assert s["answer"] == f"{STOP_MESSAGES['error']} {REJECTED}"
+
+
+async def test_si_it_contesta_el_rechazo_no_se_agrega(run):
+    saver = InMemorySaver()
+    r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), text("No se creó.")])
+    assert (await resume(deps, saver, r.thread_id, False))["answer"] == "No se creó."
 
 
 async def test_si_el_merge_omite_el_ticket_creado_lo_agrega_el_codigo(run):
