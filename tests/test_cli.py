@@ -340,7 +340,7 @@ def test_ctrl_c_con_el_segundo_ticket_en_curso_informa_el_primero(run, monkeypat
         calls += 1
         if calls == 2:
             os.kill(os.getpid(), signal.SIGINT)
-            await asyncio.sleep(3600)
+            await asyncio.sleep(CEILING_S)  # si el Ctrl+C no corta, el test falla en vez de colgarse
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(cli, "resume_query", second_is_cut)

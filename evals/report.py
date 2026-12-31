@@ -207,7 +207,7 @@ def _comparison(totals: dict[str, dict], judged: bool, partial: bool) -> list[st
         rows.append(row("Errores del juez (no cuentan como éxito)", lambda m: m["judge_errors"]))
     else:
         rows.append(row(
-            "**Controles de código, misma regla para los dos**",
+            f"**Controles de código, {'misma regla para los dos' if len(totals) > 1 else 'sin mirar la ruta'}**",
             lambda m: _rate(m["common_checks_passed"], m["cases"]),
         ))
         if "graph" in totals:
@@ -258,14 +258,16 @@ def _notes(config: dict) -> list[str]:
             "Corrida sin juez: no se revisó el contenido de las respuestas, así que no hay tasa de éxito. Los "
             "controles de código miran herramientas, `stop_reason`, base de tickets y confirmaciones."
         )
-    if "handwritten" in config["systems"] and not config["judge"]:
+    if len(config["systems"]) == 1:
+        pass  # no hay con qué comparar
+    elif not config["judge"]:
         notes.append(
             "El agente único no rutea. Para comparar los dos sistemas vale la fila de controles con la misma regla "
             "para los dos: no mira la ruta y, en fuera de alcance, acepta tanto `respuesta` como `fuera_de_alcance`. La del "
             "grafo con la ruta es más estricta: exige además la ruta esperada y cortar con `fuera_de_alcance` en esos "
             "casos."
         )
-    elif "handwritten" in config["systems"]:
+    else:
         notes.append(
             "El agente único no rutea. Para comparar los dos sistemas vale el éxito común, con la misma regla para "
             "ambos: no mira la ruta y, en fuera de alcance, acepta tanto `respuesta` como `fuera_de_alcance`; si la "
@@ -417,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         print(f"error: no se pudo leer: {e.strerror}", file=sys.stderr)
         return 2
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"error: no es el resultado de una corrida: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     path.with_suffix(".md").write_text(table, encoding="utf-8")

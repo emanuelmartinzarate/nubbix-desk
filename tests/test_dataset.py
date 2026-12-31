@@ -165,6 +165,8 @@ def test_ticket_status_rows_match_the_seed():
         if ticket and ticket["employee_email"] == TEST_EMPLOYEE:
             kinds["own"] += 1
             assert STATUS_WORDS[ticket["status"]] in row["expected_answer"], row["id"]
+            # La novedad va tal cual; solo cambia la mayúscula inicial, porque sigue a los dos puntos.
+            assert row["expected_answer"].casefold().endswith(f": {ticket['last_update']}".casefold()), row["id"]
         else:
             kinds["foreign" if ticket else "missing"] += 1
             not_found_answers.add(row["expected_answer"].replace(ticket_id, "<ID>"))

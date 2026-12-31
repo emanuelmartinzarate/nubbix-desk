@@ -543,6 +543,14 @@ def test_sin_juez_los_dos_sistemas_se_comparan_con_la_misma_regla(cli, capsys):
     assert "misma regla para los dos" in note and "fuera_de_alcance" in note and "éxito" not in note.lower()
 
 
+async def test_un_rechazo_del_modelo_cuenta_en_el_gasto(evaluate):
+    refused = dataclasses.replace(text(""), refused=True)
+    run = await evaluate(["q01"], llm=CaseLLM({("q01", "specialist"): [refused]}), judge=None)
+    [record] = run.records
+    assert (record["stop_reason"], record["steps"]) == ("error", 2)
+    assert record["cost_usd"] == pytest.approx(2 * COST) == pytest.approx(run.spent_usd)
+
+
 def test_los_errores_del_juez_salen_por_repeticion(cli, capsys):
     replies = iter([JudgeError("caído"), OK])
 
@@ -569,7 +577,17 @@ def test_rehacer_la_tabla_desde_el_json(cli, capsys):
     assert table_file.read_text() == table and data_file.read_bytes() == before
 
 
-@pytest.mark.parametrize("content", [None, "{", "{}", "[]"])
+@pytest.mark.parametrize("system", ["graph", "handwritten"])
+def test_sin_juez_y_un_solo_sistema_la_tabla_no_compara(system, cli, capsys):
+    _, [_, table_file] = cli("--system", system, "--limit", "1", "--no-judge")
+    table = table_file.read_text()
+    assert "los dos" not in table and "comparar" not in table
+    assert table_rows(table, "**Controles de código, sin mirar la ruta**") == [
+        ["**Controles de código, sin mirar la ruta**", "1/1 (100%)"]
+    ]
+
+
+@pytest.mark.parametrize("content", [None, "{", "{}", "[]", '{"config": {"models": []}, "summary": {}, "complete": true}'])
 def test_rehacer_la_tabla_de_algo_que_no_es_un_resultado(content, tmp_path, capsys):
     path = tmp_path / "x.json"
     if content is not None:
