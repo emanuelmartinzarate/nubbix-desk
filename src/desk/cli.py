@@ -103,6 +103,8 @@ async def _open_checkpointer(path: Path) -> AsyncIterator[AsyncSqliteSaver]:
     async with contextlib.AsyncExitStack() as stack:
         try:
             make_private(path)
+            # Una ruta que no sirve se descubre acá: si falla aiosqlite, su hilo puede imprimir un traceback.
+            sqlite3.connect(path).close()
             saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(path)))
             await saver.setup()
         except (OSError, sqlite3.Error) as e:

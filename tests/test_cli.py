@@ -228,12 +228,14 @@ def test_si_no_se_pueden_cambiar_los_permisos_de_la_base_sigue_y_avisa(run, tmp_
     assert (code, out["stop_reason"]) == (0, "pendiente_confirmacion") and "permisos" in caplog.text
 
 
-def test_una_carpeta_en_lugar_de_la_base_de_checkpoints_no_se_toca(run, tmp_path):
+def test_una_carpeta_en_lugar_de_la_base_de_checkpoints_no_se_toca(run, tmp_path, monkeypatch):
+    opened = []  # si llega a aiosqlite, su hilo puede imprimir un traceback al cerrarse
+    monkeypatch.setattr(cli.AsyncSqliteSaver, "from_conn_string", opened.append)
     folder = tmp_path / "checkpoints.db"
     folder.mkdir()
     folder.chmod(0o755)
     code, _, err, _ = run(ASK)
-    assert code == 2 and "CHECKPOINTS_DB" in err and stat.S_IMODE(folder.stat().st_mode) == 0o755
+    assert code == 2 and "CHECKPOINTS_DB" in err and not opened and stat.S_IMODE(folder.stat().st_mode) == 0o755
 
 
 # Confirmación.
