@@ -31,24 +31,24 @@ PROMPT_VERSIONS = {
     "IT": "specialist_it_v1",
     "Finance": "specialist_finance_v1",
 }
-SHARED_PROMPT_VERSION = "specialist_shared_v1"  # se agrega cuando otras áreas contestan la misma consulta
+SHARED_PROMPT_VERSION = "specialist_shared_v2"  # se agrega cuando otras áreas contestan la misma consulta
 _AREA_NAMES = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
 # Un especialista no sabe qué cubren los otros: sin esto toma un tema ajeno como un dato que le falta.
 _AREA_TOPICS = {
-    "HR": "licencias, vacaciones, días de oficina y home office, ausencias, feriados y beneficios",
-    "IT": "accesos a sistemas, equipos, contraseñas, seguridad de datos, soporte y bajas",
+    "HR": (
+        "licencias y vacaciones, modalidad de trabajo y home office, enfermedad y ausencias, cumpleaños y "
+        "aniversarios laborales, feriados y beneficios"
+    ),
+    "IT": "accesos a sistemas, equipos, contraseñas, seguridad de datos, backups y VPN, soporte técnico y bajas",
     "Finance": (
-        "reintegros, viáticos, compras, fecha de cobro y recibos de sueldo, reembolsos educativos, "
-        "bonos por desempeño y facturación"
+        "reintegros y viáticos, compras y licencias de software, fecha de cobro y recibos de sueldo, reembolsos "
+        "educativos, bonos por desempeño y aumentos, y facturación de proveedores"
     ),
 }
 # Con «solo por IT» a secas, el modelo descarta el motivo de un ticket cuando el tema es de otra área.
 _AREA_SCOPES = _AREA_NAMES | {"IT": "IT y por los tickets de toda la empresa"}
-_DISCARD = "Descartá todo lo que sea de esos temas, ya sea una pregunta, un pedido o un problema"
-_DISCARD_BUT_TICKETS = (
-    "Descartá las preguntas sobre esos temas, y también los problemas y los pedidos si el mensaje no pide un "
-    "ticket"
-)
+# Lo que contesta un especialista al que la ruta sumó de más. El grafo lo saca antes del merge.
+NOTHING_TO_ADD = "Nada para agregar."
 _TICKETS_ARE_MINE = (
     "La excepción son los tickets: crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, "
     "incluso uno de los de arriba. Si el mensaje pide un ticket, lo que afirma (una falla, un reclamo o algo "
@@ -56,7 +56,8 @@ _TICKETS_ARE_MINE = (
     "empezá por la llamada a create_ticket. De esos temas descartá solo lo que pregunta aparte. Por ejemplo, "
     "en «Hola, ¿te puedo pedir un ticket? Resulta que el estipendio vino por la mitad. Ah, y quería saber "
     "cuántos días tengo para estudiar», el motivo es «El estipendio vino por la mitad.» y lo de los días se "
-    "descarta."
+    "descarta. Si el mensaje no pide un ticket, no crees ninguno: contar un problema no es pedirlo. Contestá lo "
+    "que dice el manual y ofrecé el ticket."
 )
 _TICKETS_ARE_ITS = (
     "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "
@@ -69,6 +70,11 @@ _NO_ONE_DOES_TICKETS = (
 )
 
 logger = logging.getLogger("nubbix.specialist")
+
+
+def is_nothing(answer: str) -> bool:
+    """Si es la frase de `NOTHING_TO_ADD`, con otro formato o sin el punto."""
+    return answer.strip(" \n*«».").casefold() == NOTHING_TO_ADD.strip(".").casefold()
 
 
 class SpecialistState(TypedDict, total=False):
@@ -93,6 +99,7 @@ class SpecialistState(TypedDict, total=False):
     stop_reason: str  # vacío mientras la consulta sigue en curso o en pausa
     tools_used: list[str]
     created_tickets: list[str]
+    ticket_reasons: dict[str, str]  # ID del ticket creado → la descripción que aprobó el empleado
     unconfirmed_ticket: bool  # un alta que falló sin saberse si se guardó
 
 
@@ -130,12 +137,12 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         if others := state["peers"]:
             listed = "\n".join(f"- {_AREA_NAMES[d]}: {_AREA_TOPICS[d]}." for d in others)
             if state["domain"] == "IT":
-                discard, tickets = _DISCARD_BUT_TICKETS, _TICKETS_ARE_MINE
+                tickets = _TICKETS_ARE_MINE
             else:
-                discard, tickets = _DISCARD, _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
+                tickets = _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
             system += render(
-                shared, others=listed, discard=discard, tickets=tickets, scope=_AREA_SCOPES[state["domain"]],
-                area=_AREA_NAMES[state["domain"]],
+                shared, others=listed, nothing=NOTHING_TO_ADD, tickets=tickets,
+                scope=_AREA_SCOPES[state["domain"]], area=_AREA_NAMES[state["domain"]],
             )
         return system
 
@@ -151,7 +158,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
             "messages": Overwrite([{"role": "user", "content": state["query"]}]),
             "peers": state.get("other_domains") or [],
             "seen_calls": [], "decisions": {}, "tools_used": [], "created_tickets": [],
-            "unconfirmed_ticket": False, "stop_reason": "", "answer": "",
+            "ticket_reasons": {}, "unconfirmed_ticket": False, "stop_reason": "", "answer": "",
         }
 
     async def model(state: SpecialistState) -> dict:
@@ -218,6 +225,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         toolbox.trace_skipped(calls, skipped)
 
         tools_used, created = list(state["tools_used"]), list(state["created_tickets"])
+        reasons = dict(state.get("ticket_reasons", {}))  # falta en una pausa guardada por una versión anterior
         results = []
         for call in calls:
             result = skipped.get(call.id)
@@ -237,17 +245,19 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
                     budget.add(0.0, time.monotonic() - started, steps=0)
                 if result.ticket_id:
                     created.append(result.ticket_id)
+                    reasons[result.ticket_id] = toolbox.clean_arguments(call)["description"]
                 if result.status == "fatal":  # el modelo no lo puede corregir: no se ejecuta el resto
                     if result.content:
                         logger.error("%s: falló %s: %s", state["domain"], call.name, result.content)
                     done = {
-                        "tools_used": tools_used, "created_tickets": created,
+                        "tools_used": tools_used, "created_tickets": created, "ticket_reasons": reasons,
                         "unconfirmed_ticket": call.name in SENSITIVE_TOOLS,
                     }
                     return done | _stop({**state, **done}, budget, "error")
             results.append(tool_result_block(call, result))
         return {
             "budget": budget.to_dict(), "tools_used": tools_used, "created_tickets": created,
+            "ticket_reasons": reasons,
             # Todos los resultados del turno vuelven juntos, en un solo mensaje.
             "messages": [{"role": "user", "content": results}],
         }

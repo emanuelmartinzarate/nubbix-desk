@@ -27,12 +27,13 @@ from langgraph.types import Command, Send, StateSnapshot
 
 from agents.merge import join_parts, merge_parts
 from agents.router import DOMAINS, route
-from agents.specialist import SpecialistState, build_specialist
+from agents.specialist import SpecialistState, build_specialist, is_nothing
 from desk.budget import Budget, BudgetExceeded, Limits
 from desk.decisions import read_decisions, record_decision
 from desk.deps import Deps
 from desk.inputs import validate_input
 from desk.result import (
+    NOT_FOUND,
     UNCONFIRMED_TICKET,
     DeskResult,
     missing_part,
@@ -105,7 +106,7 @@ def _output(state: SpecialistState) -> dict:
     return {
         "domain": state["domain"], "answer": state.get("answer", ""),
         "stop_reason": state.get("stop_reason") or "error", "tools_used": state.get("tools_used", []),
-        "created_tickets": state.get("created_tickets", []),
+        "created_tickets": state.get("created_tickets", []), "ticket_reasons": state.get("ticket_reasons", {}),
         "unconfirmed_ticket": state.get("unconfirmed_ticket", False) or _ticket_in_doubt(state),
         "rejected_tickets": list(state.get("decisions", {}).values()).count(False),
         "steps": budget.steps, "cost_usd": budget.cost_usd, "elapsed_s": budget.elapsed_s,
@@ -146,7 +147,11 @@ def _ticket_facts(outputs: list[dict]) -> list[dict]:
     """
     facts = []
     for o in outputs:
-        facts += [{"estado": "creado", "ticket": ticket} for ticket in o["created_tickets"]]
+        reasons = o.get("ticket_reasons", {})
+        facts += [
+            {"estado": "creado", "ticket": ticket, "motivo": reasons.get(ticket, "")}
+            for ticket in o["created_tickets"]
+        ]
         if o["stop_reason"] == "respuesta":
             facts += [{"estado": "rechazado"}] * o["rejected_tickets"]
         facts += [{"estado": "sin_confirmar"}] * o["unconfirmed_ticket"]
@@ -164,7 +169,10 @@ async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget)
         return answer, reason
 
     stop_reason = cut[0]["stop_reason"] if cut else "respuesta"
-    if len(parts) == 1:  # no hay nada que integrar: pasa tal cual
+    parts = {domain: text for domain, text in parts.items() if not is_nothing(text)}
+    if not parts:
+        text = NOT_FOUND
+    elif len(parts) == 1:  # no hay nada que integrar: pasa tal cual
         [text] = parts.values()
     else:
         try:

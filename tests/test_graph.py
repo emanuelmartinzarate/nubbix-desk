@@ -11,11 +11,12 @@ from langgraph.types import Command
 
 from agents import graph as graph_module
 from agents.graph import build_graph, run_query
-from agents.specialist import PROMPT_VERSIONS
+from agents.merge import PROMPT_VERSION as MERGE_VERSION
+from agents.specialist import NOTHING_TO_ADD, PROMPT_VERSIONS
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
-from desk.result import STOP_MESSAGES, stop_answer
+from desk.result import NOT_FOUND, STOP_MESSAGES, stop_answer
 from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
 from mcp_server.validation import InvalidInput
 
@@ -108,7 +109,7 @@ async def test_dos_dominios_se_integran(parallel, run):
     assert (r.stop_reason, r.answer, r.route) == ("respuesta", "Todo junto", ["HR", "Finance"])
     assert (r.steps, r.cost_usd) == (5, pytest.approx(0.010))
     [call] = [c for role, c in deps.llm.calls if role == "merge"]
-    assert call["system"] == load_prompt("merge_v1").system
+    assert call["system"] == load_prompt(MERGE_VERSION).system
     assert call["model"] == deps.settings.merge_model and not call["tools"]
     assert json.loads(call["messages"][0]["content"]) == {
         "consulta": QUERY,
@@ -176,14 +177,8 @@ async def test_cada_rama_sabe_que_otras_areas_contestan(run):
         base = load_prompt(PROMPT_VERSIONS[domain]).system
         extra = calls[domain]["system"].removeprefix(base)
         flat = " ".join(extra.split())
-        # El alcance de IT suma los tickets, pero solo en la primera frase.
-        assert f"Vos contestás solo por {scopes[domain]}. De estos temas ya se ocupa otra área:" in flat
-        assert f"La respuesta termina cuando contestaste los pedidos de {area}." in flat
-        assert f"avisar que falta un dato vale solo para los pedidos de {area}: ahí" in flat
-        # IT no descarta el problema que es motivo de un ticket.
-        everything = "Descartá todo lo que sea de esos temas, ya sea una pregunta, un pedido o un problema, sin"
-        assert (everything in flat) == (domain != "IT")
-        assert ("los pedidos si el mensaje no pide un ticket, sin contar" in flat) == (domain == "IT")
+        assert f"Vos contestás por {scopes[domain]}." in flat  # el alcance de IT suma los tickets
+        assert f"«{NOTHING_TO_ADD}»" in flat
         assert [other for other in areas.values() if f"- {other}: " in extra] == [
             other for other in areas.values() if other != area
         ]
@@ -201,7 +196,7 @@ async def test_con_varios_dominios_los_tickets_son_siempre_de_it(run):
         for domain, call in deps.llm.calls if domain in PROMPT_VERSIONS
     }
     mine = "crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema"
-    assert mine in systems["IT"]
+    assert mine in systems["IT"] and "Si el mensaje no pide un ticket, no crees ninguno" in systems["IT"]
     for domain, area in [("HR", "Recursos Humanos"), ("Finance", "Finanzas")]:
         assert mine not in systems[domain]
         rule = f"Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}"
@@ -232,6 +227,34 @@ async def test_al_reanudar_el_prompt_es_el_mismo_que_antes_de_la_pausa(run, tmp_
 async def test_con_un_solo_dominio_el_prompt_no_cambia(run):
     _, deps = await run(router=[routed("HR")], HR=[text("a")])
     assert dict(deps.llm.calls)["HR"]["system"] == load_prompt(PROMPT_VERSIONS["HR"]).system
+
+
+# Un área sin nada que contestar.
+
+
+@pytest.mark.parametrize("nothing", [NOTHING_TO_ADD, f"**{NOTHING_TO_ADD.rstrip('.').upper()}**\n"])
+async def test_un_area_sin_nada_que_agregar_no_llega_a_la_respuesta(nothing, run):
+    r, deps = await run(router=[routed("HR", "Finance")], HR=[text(nothing)], Finance=[text("Día 5")])
+    assert (r.answer, r.stop_reason, r.route) == ("Día 5", "respuesta", ["HR", "Finance"])
+    assert "merge" not in deps.llm.roles and r.steps == 3
+
+
+async def test_el_merge_no_recibe_las_areas_sin_nada_que_agregar(run):
+    _, deps = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text(NOTHING_TO_ADD)], Finance=[text("c")],
+        merge=[text("ac")],
+    )
+    assert [p["area"] for p in merge_payload(deps)["partes"]] == ["HR", "Finance"]
+
+
+async def test_si_ningun_area_tiene_nada_se_dice_que_no_esta(run):
+    r, _ = await run(router=[routed("HR", "Finance")], HR=[text(NOTHING_TO_ADD)], Finance=[text(NOTHING_TO_ADD)])
+    assert (r.answer, r.stop_reason) == (NOT_FOUND, "respuesta")
+
+
+async def test_sin_nada_que_agregar_igual_se_avisa_la_parte_que_falta(run):
+    r, _ = await run(router=[routed("HR", "Finance")], HR=[text(NOTHING_TO_ADD)], Finance=[text("")])
+    assert (r.answer, r.stop_reason) == (f"{NOT_FOUND}\n\n{MISSING_FINANCE}", "error")
 
 
 # Partes que faltan.
@@ -378,7 +401,7 @@ def merge_payload(deps) -> dict:
 
 @pytest.mark.parametrize("approve,it,fact", [
     # El texto de IT no nombra el ID ni el rechazo: los hechos no salen de ahí.
-    (True, "Listo", {"estado": "creado", "ticket": TICKET_ID}),
+    (True, "Listo", {"estado": "creado", "ticket": TICKET_ID, "motivo": DESC}),
     (False, "Entendido", {"estado": "rechazado"}),
 ], ids=["creado", "rechazado"])
 async def test_el_merge_recibe_lo_que_paso_con_el_ticket(approve, it, fact, run):
@@ -420,7 +443,7 @@ async def test_dos_tickets_dan_dos_hechos(run):
     assert s["__interrupt__"]
     await resume(deps, saver, r.thread_id, False)
     assert merge_payload(deps)["hechos_tickets"] == [
-        {"estado": "creado", "ticket": TICKET_ID}, {"estado": "rechazado"},
+        {"estado": "creado", "ticket": TICKET_ID, "motivo": DESC}, {"estado": "rechazado"},
     ]
 
 

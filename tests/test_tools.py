@@ -173,6 +173,20 @@ async def test_consultar_informa_la_ultima_novedad(make_toolbox, tickets):
     assert update.items() <= content.items()
 
 
+def test_los_dos_sistemas_leen_las_mismas_reglas_para_responder(make_toolbox):
+    """Límites, conclusiones y motivo del ticket: el agente único y los especialistas, con el mismo texto."""
+    def described(role, name):
+        return next(t["description"] for t in make_toolbox(role).model_tools() if t["name"] == name)
+
+    rules = described("single", "search_docs").split("Usala antes", 1)[1]
+    assert "límite" in rules and "conclusión" in rules
+    for role in ("HR", "IT", "Finance"):
+        assert described(role, "search_docs").endswith(rules)
+    assert described("IT", "create_ticket") == described("single", "create_ticket")
+    for part in ("ID", "para qué es"):
+        assert part in described("IT", "create_ticket")
+
+
 def test_consultar_pide_contar_tema_estado_y_novedad(make_toolbox):
     status = next(t for t in make_toolbox("IT").model_tools() if t["name"] == "get_ticket_status")
     for part in ("tema", "estado", "última novedad", "qué falta"):

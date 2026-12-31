@@ -7,7 +7,7 @@ from desk.deps import Deps
 from desk.llm import call_llm
 from desk.prompts import load_prompt
 
-PROMPT_VERSION = "merge_v1"
+PROMPT_VERSION = "merge_v2"
 
 
 class MergeError(Exception):

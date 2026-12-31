@@ -57,11 +57,23 @@ def _tool(name: str, description: str, /, **properties: dict) -> dict:
     }
 
 
+# Va en la herramienta y no en los prompts: así vale igual para los especialistas y para el agente único.
+_HOW_TO_ANSWER = (
+    "Al responder con los fragmentos: 1) Escribí cada límite que nombres, también los que sumes como contexto, "
+    "con las palabras del documento («antes de», «menos de», «más de», «hasta»), aunque la pregunta use otras: "
+    "«más de 5» no es «a partir de 5» ni «desde 5», y «antes del 5» no es «hasta el 5». 2) Si preguntan si "
+    "pueden, si les corresponde o si llegan a tiempo, compará primero lo que contaron con la regla. Si la regla "
+    "lo define, la primera frase es esa conclusión, sí o no, sin «probablemente» y con lo que implica para el "
+    "empleado: que no figure una excepción no la pone en duda. Si no lo define, decí que no está en la documentación, sin suponer un sí "
+    "ni un no."
+)
+
+
 def _search_tool(scope: str) -> dict:
     return _tool(
         "search_docs",
         f"Busca en {scope} de Nubbix y devuelve los fragmentos más relevantes. Usala antes de "
-        "responder cualquier pregunta sobre reglas, plazos, montos o procedimientos.",
+        f"responder cualquier pregunta sobre reglas, plazos, montos o procedimientos. {_HOW_TO_ANSWER}",
         query={"description": "Qué buscar, en español, con las palabras clave del tema."},
     )
 
@@ -80,8 +92,10 @@ _CREATE_TICKET = _tool(
     "create_ticket",
     "Propone un ticket a nombre del empleado, para cualquier área de la empresa. El sistema se lo muestra y "
     "lo crea solo si lo aprueba. Usala apenas pide un ticket o registrar un reclamo o pedido, como orden o "
-    "como pregunta, y el mensaje trae algún motivo, aunque sean dos palabras: no hacen falta más detalles. "
-    "Ante una consulta o un problema sin ese pedido, no la uses.",
+    "como pregunta, y el mensaje trae algún motivo, aunque sean dos palabras: no hacen falta más detalles ni "
+    "buscar antes en la documentación. "
+    "Ante una consulta o un problema sin ese pedido, no la uses. Si devuelve un ID, el empleado ya lo aprobó y "
+    "el ticket está creado: contale el ID y, en pocas palabras, para qué es.",
     category={"enum": list(CATEGORIES), "description": "Área que tiene que atenderlo."},
     description={
         "description": "El motivo con las palabras del empleado, en una oración de 10 a 1000 caracteres. Sin "

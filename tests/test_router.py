@@ -1,13 +1,16 @@
 """Router: salida validada en código y un solo reintento, sin red ni claves."""
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 
-from agents.router import DOMAINS, RouterError, route
+from agents.router import DOMAINS, PROMPT_VERSION, RouterError, route
 from desk.budget import Budget, BudgetExceeded, Limits
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.prompts import load_prompt
+from desk.rag.models import DOMAIN_SOURCES
 from fakes import text, tool
 
 
@@ -53,12 +56,21 @@ async def test_llamada_sin_texto_es_invalida(deps_with, budget):
     assert await route("q", deps, budget) == []
 
 
+def test_el_router_conoce_todas_las_secciones_de_cada_documento():
+    """El mismo criterio para las tres áreas: un tema por cada sección del documento, en su orden."""
+    system = load_prompt(PROMPT_VERSION).system
+    for domain, source in DOMAIN_SOURCES.items():
+        sections = re.findall(r"^## (.+)$", Path("data/corpus", source).read_text(encoding="utf-8"), re.M)
+        block = re.search(rf"^{domain} \(.+\):\n((?:(?:- |  ).+\n)+)", system, re.M)[1]
+        assert re.findall(r"^- (.+?):", block, re.M) == sections
+
+
 async def test_pedido_al_modelo(deps_with, budget):
     deps = deps_with([text('{"domains": ["HR"]}', cost_usd=0.001)], router_model="modelo-router")
     await route("¿Vacaciones?", deps, budget)
     [request] = deps.llm.calls
     assert request["model"] == "modelo-router"
-    assert request["system"] == load_prompt("router_v1").system
+    assert request["system"] == load_prompt(PROMPT_VERSION).system
     assert request["messages"] == [{"role": "user", "content": "¿Vacaciones?"}]
     assert request["tools"] is None
     schema = request["json_schema"]
