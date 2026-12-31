@@ -730,7 +730,7 @@ class OnlyCreates(FakeTickets):
 @pytest.mark.parametrize("both", [False, True], ids=["solo_it", "dos_areas"])
 @pytest.mark.parametrize("create_first", [True, False])
 async def test_si_falla_otra_llamada_del_turno_el_ticket_no_queda_en_duda(create_first, both, tmp_path, run):
-    """Si el alta terminó, se sabe que está; si la falla fue antes, nunca se mandó."""
+    """El alta aprobada corre primero, esté donde esté en el turno: cuando falla la otra, ya se sabe que está."""
     status = tool("get_ticket_status", ticket_id=TICKET_ID)
     calls = turn(create(), status) if create_first else turn(status, create())
     tickets = OnlyCreates()
@@ -740,9 +740,8 @@ async def test_si_falla_otra_llamada_del_turno_el_ticket_no_queda_en_duda(create
             IT=[calls], Finance=[text("Día 5")],
         )
         final = await resume_query(r.thread_id, USER, True, deps, saver)
-    assert final.stop_reason == "error" and len(tickets.calls) == create_first
-    assert (CREATED_WHY in final.answer) is create_first
-    assert UNCONFIRMED_TICKET not in final.answer
+    assert final.stop_reason == "error" and len(tickets.calls) == 1
+    assert CREATED_WHY in final.answer and UNCONFIRMED_TICKET not in final.answer
 
 
 # Entrada, hilos y fallas del propio grafo.

@@ -208,7 +208,9 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
     async def tools(state: SpecialistState) -> dict:
         """Ejecuta el turno. Si el proceso muere acá, al reanudar se repite entero.
 
-        La clave de idempotencia sale del estado, así que el server devuelve el mismo ticket.
+        La clave de idempotencia sale del estado, así que el server devuelve el mismo ticket. El alta aprobada
+        corre primero: si al repetir el turno falla otra llamada, ya se sabe qué pasó con el ticket. El modelo
+        recibe los resultados en el orden en que los pidió.
         """
         budget = Budget.from_dict(state["budget"])
         toolbox = toolbox_of(state)
@@ -220,8 +222,8 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
 
         tools_used, created = list(state["tools_used"]), list(state["created_tickets"])
         reasons = dict(state.get("ticket_reasons", {}))  # falta en una pausa guardada por una versión anterior
-        results = []
-        for call in calls:
+        results = {}
+        for call in sorted(calls, key=lambda call: call is not ticket):
             result = skipped.get(call.id)
             if result is None:
                 if call.name not in tools_used:
@@ -248,12 +250,12 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
                         "unconfirmed_ticket": call.name in SENSITIVE_TOOLS,
                     }
                     return done | _stop({**state, **done}, budget, "error")
-            results.append(tool_result_block(call, result))
+            results[call.id] = tool_result_block(call, result)
         return {
             "budget": budget.to_dict(), "tools_used": tools_used, "created_tickets": created,
             "ticket_reasons": reasons,
             # Todos los resultados del turno vuelven juntos, en un solo mensaje.
-            "messages": [{"role": "user", "content": results}],
+            "messages": [{"role": "user", "content": [results[call.id] for call in calls]}],
         }
 
     def after_tools(state: SpecialistState) -> Literal["model", "__end__"]:

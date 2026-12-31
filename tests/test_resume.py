@@ -11,7 +11,8 @@ from agents import graph as graph_module
 from agents.graph import ResumeError, pending_confirmation, resume_query, run_query
 from desk.llm import FatalLLMError
 from desk.result import STOP_MESSAGES
-from fakes import DESC, TICKET, USER, FakeTickets, RoleLLM, create, routed, text
+from desk.mcp_client import ToolBackendError
+from fakes import DESC, TICKET, USER, FakeTickets, RoleLLM, create, routed, text, tool, turn
 from mcp_server.store import TicketStore
 from mcp_server.validation import InvalidInput
 
@@ -379,6 +380,46 @@ async def test_una_escritura_que_falla_nunca_oculta_el_ticket(method, nth, desk,
         assert "sí quedó creado" in final.answer or UNCONFIRMED in final.answer
     if final.stop_reason == "error":
         assert "sí quedó creado" in final.answer or UNCONFIRMED in final.answer
+
+
+@pytest.mark.parametrize("all_down", [False, True], ids=["cae_la_consulta", "cae_todo"])
+@pytest.mark.parametrize("status_first", [True, False])
+async def test_si_muere_despues_de_crear_y_al_repetir_falla_otra_llamada(status_first, all_down, desk, tmp_path):
+    """El ticket ya está en la base y el estado no lo sabe: la respuesta lo tiene que nombrar o avisar."""
+    class Flaky(StoreTickets):
+        down: tuple[str, ...] = ()
+
+        async def call(self, tool, arguments):
+            if tool in self.down:
+                raise ToolBackendError("server caído")
+            if tool == "create_ticket":
+                return await super().call(tool, arguments)
+            return {"ok": True, "ticket": TICKET}
+
+    class Killed(BaseException):
+        pass
+
+    status = tool("get_ticket_status", ticket_id=TICKET_ID)
+    calls = turn(status, create()) if status_first else turn(create(), status)
+    r = await desk.ask(router=[routed("IT")], IT=[calls])
+    confirmation_id = (await desk.pending(r.thread_id)).id
+    tickets = Flaky(tmp_path / "tickets.db")
+    save = tickets.store.create
+
+    def save_and_die(**arguments):
+        save(**arguments)
+        raise Killed
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tickets.store, "create", save_and_die)
+        with pytest.raises(Killed):
+            await desk.resume(r.thread_id, True, deps=desk.deps(tickets))
+    assert len(tickets.rows()) == 1
+    tickets.down = ("get_ticket_status", "create_ticket") if all_down else ("get_ticket_status",)
+    final = await desk.resume(r.thread_id, True, deps=desk.deps(tickets), confirmation_id=confirmation_id)
+    assert final.stop_reason == "error" and len(tickets.rows()) == 1
+    assert (UNCONFIRMED in final.answer) is all_down
+    assert ("sí quedó creado" in final.answer) is not all_down
 
 
 async def test_la_decision_se_guarda_antes_de_crear_el_ticket(desk, tmp_path):
