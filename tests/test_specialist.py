@@ -214,7 +214,7 @@ async def test_cortes_de_presupuesto(reason, overrides, deps_with):
 
 async def test_el_corte_nombra_el_ticket_creado(deps_with):
     s = await run(deps_with([create()], max_steps=1), True)
-    assert s["answer"] == stop_answer("max_pasos", ["TICK-A1B2C3"])
+    assert s["answer"] == stop_answer("max_pasos", ["TICK-A1B2C3"], reasons={"TICK-A1B2C3": DESC})
 
 
 async def test_el_tiempo_de_las_herramientas_cuenta(deps_with, embedder):
@@ -290,7 +290,7 @@ async def test_un_fatal_despues_de_crear_corta_y_nombra_el_ticket(deps_with):
     s = await run(deps_with([step], tickets=FailsAfterCreate()), True)
     assert s["tools_used"] == ["create_ticket", "get_ticket_status"]
     assert (s["created_tickets"], s["unconfirmed_ticket"]) == (["TICK-A1B2C3"], False)
-    assert s["answer"] == stop_answer("error", ["TICK-A1B2C3"])
+    assert s["answer"] == stop_answer("error", ["TICK-A1B2C3"], reasons={"TICK-A1B2C3": DESC})
 
 
 # Durabilidad.

@@ -25,7 +25,7 @@ from desk.llm import call_llm
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
-from desk.result import TICKET_REJECTED, DeskResult, stop_answer
+from desk.result import TICKET_REJECTED, DeskResult, stop_answer, tells_rejection, ticket_notes
 from desk.tools import SENSITIVE_TOOLS, ToolResult, toolbox_for
 from desk.tracing import Tracer, result_fields
 from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
@@ -75,6 +75,8 @@ async def _loop(
     seen_calls: set[str] = set()
     tools_used: list[str] = []
     created_tickets: list[str] = []
+    ticket_reasons: dict[str, str] = {}  # ID del ticket creado → la descripción que aprobó el empleado
+    rejected_tickets = 0
     unconfirmed_ticket = False  # un alta que falló sin saberse si se guardó
     answer = None
 
@@ -118,6 +120,7 @@ async def _loop(
         skipped, ticket = review_calls(response.tool_calls, toolbox)
         if ticket and not await _confirmed(toolbox.clean_arguments(ticket), confirm, deps.tracer):
             skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
+            rejected_tickets += 1
         toolbox.trace_skipped(response.tool_calls, skipped)
         seen_calls.update(seen_keys(response.tool_calls, skipped))
         results, failed = [], False
@@ -140,6 +143,7 @@ async def _loop(
                     budget.add(0.0, time.monotonic() - start, steps=0)
                 if result.ticket_id:
                     created_tickets.append(result.ticket_id)
+                    ticket_reasons[result.ticket_id] = toolbox.clean_arguments(call)["description"]
                 # Corte 6: error de herramienta que el modelo no puede corregir.
                 if result.status == "fatal":
                     logger.error("falló %s: %s", call.name, result.content)
@@ -153,11 +157,18 @@ async def _loop(
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": results})
 
+    if stop_reason == "respuesta":  # lo que el modelo no contó de un ticket se agrega, igual que en el grafo
+        missing = [ticket for ticket in created_tickets if ticket not in answer]
+        untold = 0 if tells_rejection(answer, rejected_tickets) else rejected_tickets
+        if notes := ticket_notes(missing, False, untold, reasons=ticket_reasons):
+            answer = f"{answer}\n\n{' '.join(notes)}"
+    else:
+        answer = stop_answer(
+            stop_reason, created_tickets, unconfirmed_ticket=unconfirmed_ticket,
+            rejected_tickets=rejected_tickets, reasons=ticket_reasons,
+        )
     return DeskResult(
-        query=query, route=None,
-        answer=answer if stop_reason == "respuesta" else stop_answer(
-            stop_reason, created_tickets, unconfirmed_ticket=unconfirmed_ticket
-        ),
+        query=query, route=None, answer=answer,
         tools_used=tools_used, steps=budget.steps, stop_reason=stop_reason,
         cost_usd=round(budget.cost_usd, 8), trace_id=trace_id, thread_id=thread_id,
     )

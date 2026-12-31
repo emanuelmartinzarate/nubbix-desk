@@ -150,7 +150,9 @@ class Scenario:
         if self.stop_reason == "respuesta":
             answer = self.script()[-1].text
         else:
-            answer = stop_answer(self.stop_reason, [TICKET["ticket_id"]] * self.tickets)
+            answer = stop_answer(
+                self.stop_reason, [TICKET["ticket_id"]] * self.tickets, reasons={TICKET["ticket_id"]: DESC}
+            )
         return {
             "stop_reason": self.stop_reason, "answer": answer, "steps": self.steps,
             "tools_used": list(self.tools_used), "confirmations": self.confirmations, "tickets": self.tickets,
@@ -196,7 +198,7 @@ SCENARIOS = {
     ),
     # El que se rechazó por "Un ticket por vez" no corrió: pedirlo de nuevo no es repetir.
     "segundo_ticket_reintentado": Scenario(
-        lambda: [turn(create(), create(category="HR")), create(category="HR"), text("Creé los dos.")],
+        lambda: [turn(create(), create(category="HR")), create(category="HR"), text("Creé los dos: TICK-A1B2C3.")],
         "respuesta", 3, ("create_ticket",), approve=True, confirmations=2, tickets=2,
     ),
     "ticket_sin_descripcion": Scenario(

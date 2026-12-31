@@ -109,7 +109,8 @@ def _stop(state: SpecialistState, budget: Budget, reason: str) -> dict:
     return {
         "budget": budget.to_dict(), "stop_reason": reason,
         "answer": stop_answer(
-            reason, state["created_tickets"], unconfirmed_ticket=state["unconfirmed_ticket"]
+            reason, state["created_tickets"], unconfirmed_ticket=state["unconfirmed_ticket"],
+            reasons=state.get("ticket_reasons"),
         ),
     }
 

@@ -40,6 +40,7 @@ from desk.result import (
     pending_answer,
     resume_command,
     stop_answer,
+    tells_rejection,
     ticket_notes,
 )
 from desk.tracing import logged, outcome, result_fields
@@ -129,15 +130,11 @@ def _with_branches(budget: dict, outputs: list[dict], parallel: bool) -> Budget:
 
 
 def _tickets(outputs: list[dict]) -> tuple[list[str], bool, int]:
-    """Los tickets creados, si quedó alguno sin confirmar y cuántos rechazos nadie contó.
-
-    Un rechazo lo cuenta el merge o, si contesta una sola área, su especialista: solo falta avisar el de una
-    rama que se cortó después. Si no hubo merge, `_assemble` los avisa todos.
-    """
+    """Los tickets creados, si quedó alguno sin confirmar y cuántos se rechazaron."""
     return (
         [ticket for o in outputs for ticket in o["created_tickets"]],
         any(o["unconfirmed_ticket"] for o in outputs),
-        sum(o["rejected_tickets"] for o in outputs if o["stop_reason"] != "respuesta"),
+        sum(o["rejected_tickets"] for o in outputs),
     )
 
 
@@ -158,30 +155,42 @@ def _ticket_facts(outputs: list[dict]) -> list[dict]:
     return facts
 
 
-def _untold(outputs: list[dict], text: str) -> list[str]:
-    """Las frases sobre los tickets para un texto que ningún merge integró. Salen del estado.
+def _reasons(outputs: list[dict]) -> dict[str, str]:
+    """Para qué es cada ticket creado. Falta en una pausa guardada por una versión anterior."""
+    return {ticket: reason for o in outputs for ticket, reason in o.get("ticket_reasons", {}).items()}
 
-    Un ticket creado se da por contado si el texto trae el ID y el motivo tal cual. Un rechazo no tiene nada
-    que se pueda reconocer: se dice siempre, porque es peor callarlo que repetirlo.
+
+def _untold(outputs: list[dict], text: str, merged: bool) -> list[str]:
+    """Las frases sobre los tickets que le faltan a la respuesta. Salen del estado.
+
+    Un ticket creado está contado si el texto trae su ID; con las partes sueltas, también su motivo tal cual.
+    Un rechazo, si lo dice el texto integrado o, con las partes sueltas, la de su propia área. El de una rama
+    cortada falta siempre: el merge no se entera.
     """
     created, unconfirmed, _ = _tickets(outputs)
-    reasons = {ticket: reason for o in outputs for ticket, reason in o.get("ticket_reasons", {}).items()}
-    flat = one_line(text).lower()
-    untold = [
-        ticket for ticket in created
-        if ticket not in text or one_line(reasons.get(ticket, "")).rstrip(".").lower() not in flat
+    reasons, flat = _reasons(outputs), one_line(text).lower()
+    loose = not merged and len(outputs) > 1
+    missing = [
+        ticket for ticket in created if ticket not in text
+        or loose and one_line(reasons.get(ticket, "")).rstrip(".").lower() not in flat
     ]
-    return ticket_notes(untold, unconfirmed, sum(o["rejected_tickets"] for o in outputs), reasons=reasons)
+    rejected = sum(
+        o["rejected_tickets"] for o in outputs if o["stop_reason"] != "respuesta"
+        or not tells_rejection(text if merged else o["answer"], o["rejected_tickets"])
+    )
+    return ticket_notes(missing, unconfirmed, rejected, reasons=reasons)
 
 
 async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget) -> tuple[str, str]:
     """La respuesta final y su `stop_reason`, a partir de las ramas ya ordenadas."""
     parts = {o["domain"]: o["answer"] for o in outputs if o["stop_reason"] == "respuesta"}
     cut = [o for o in outputs if o["stop_reason"] != "respuesta"]
-    created, unconfirmed, rejected = _tickets(outputs)
     if not parts:
+        created, unconfirmed, rejected = _tickets(outputs)
         reason = cut[0]["stop_reason"]
-        answer = stop_answer(reason, created, unconfirmed_ticket=unconfirmed, rejected_tickets=rejected)
+        answer = stop_answer(
+            reason, created, unconfirmed_ticket=unconfirmed, rejected_tickets=rejected, reasons=_reasons(outputs)
+        )
         return answer, reason
 
     stop_reason = cut[0]["stop_reason"] if cut else "respuesta"
@@ -198,11 +207,7 @@ async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget)
             merged = True
         except Exception as e:  # si además hay una rama cortada, manda el motivo del merge
             text, stop_reason = join_parts(parts), _failure_reason("el merge", e)
-    notes = [missing_part(o["domain"]) for o in cut]
-    if merged or len(outputs) == 1:  # los que el texto ya nombra no se repiten
-        notes += ticket_notes([ticket for ticket in created if ticket not in text], unconfirmed, rejected)
-    else:
-        notes += _untold(outputs, text)
+    notes = [missing_part(o["domain"]) for o in cut] + _untold(outputs, text, merged)
     return "\n\n".join([text, " ".join(notes)] if notes else [text]), stop_reason
 
 
@@ -340,15 +345,17 @@ async def run_graph(
     except Exception as e:
         _failure_reason("la lectura del estado guardado", e)
     budget = _with_branches(state["budget"], outputs, state["parallel"])
-    created, unconfirmed, _ = _tickets(outputs)
+    created, unconfirmed, rejected = _tickets(outputs)
     if interrupted:
         command = resume_command(state["thread_id"], interrupted.id, state["user_email"])
-        answer = pending_answer(interrupted.value, created, unconfirmed, command)
+        answer = pending_answer(interrupted.value, created, unconfirmed, command, reasons=_reasons(outputs))
         return _result(state, outputs, budget, answer, "pendiente_confirmacion")
-    # Acá no sale el texto de ninguna rama: también faltan contar los rechazos que ya había contado una.
-    rejected = max(sum(o["rejected_tickets"] for o in outputs), int(decision is False))
+    # Acá no sale el texto de ninguna rama: se cuentan todos los rechazos, también el que nadie anotó.
+    rejected = max(rejected, int(decision is False))
     unconfirmed = unconfirmed or approval_unseen(outputs)
-    answer = stop_answer("error", created, unconfirmed_ticket=unconfirmed, rejected_tickets=rejected)
+    answer = stop_answer(
+        "error", created, unconfirmed_ticket=unconfirmed, rejected_tickets=rejected, reasons=_reasons(outputs)
+    )
     return _result(state, outputs, budget, answer, "error")
 
 
@@ -491,7 +498,9 @@ async def resume_query(
     except Exception as e:  # sin el registro no se sigue: otro proceso podría estar decidiendo lo contrario
         _failure_reason("el registro de la decisión", e)
         budget = _with_branches(state["budget"], state["outputs"], state["parallel"])
-        answer = stop_answer("error", _tickets(state["outputs"])[0], unconfirmed_ticket=approve)
+        answer = stop_answer(
+            "error", _tickets(state["outputs"])[0], unconfirmed_ticket=approve, reasons=_reasons(state["outputs"])
+        )
         return _result(state, state["outputs"], budget, answer, "error")
     if winner is not approve:
         raise ResumeError

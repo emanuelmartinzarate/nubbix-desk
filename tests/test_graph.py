@@ -17,7 +17,7 @@ from desk.budget import BudgetExceeded
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
-from desk.result import STOP_MESSAGES, UNCONFIRMED_TICKET, stop_answer, ticket_notes
+from desk.result import STOP_MESSAGES, UNCONFIRMED_TICKET, stop_answer, tells_rejection, ticket_notes
 from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
 from mcp_server.validation import InvalidInput
 
@@ -27,6 +27,7 @@ TICKET_ID = "TICK-A1B2C3"
 CREATED = f"El ticket {TICKET_ID} sí quedó creado."
 CREATED_WHY = f"El ticket {TICKET_ID} («{DESC}») sí quedó creado."
 REJECTED = "El ticket que rechazaste no se creó."
+SPLIT = "No pude integrar las respuestas en una sola, así que van por separado."
 
 
 @pytest.fixture
@@ -488,21 +489,94 @@ async def test_un_rechazo_se_avisa_aunque_se_corten_todas(run):
 
 
 async def test_si_it_contesta_el_rechazo_no_se_agrega(run):
-    saver = InMemorySaver()
-    r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), text("No se creó.")])
-    assert (await resume(deps, saver, r.thread_id, False))["answer"] == "No se creó."
+    saver, told = InMemorySaver(), "No se creó el ticket porque lo rechazaste."
+    r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), text(told)])
+    assert (await resume(deps, saver, r.thread_id, False))["answer"] == told
 
+
+TWO_REJECTED = "Los 2 tickets que rechazaste no se crearon."
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("approvals,script,answer", [
+    ([False], {"IT": [text("Listo.")]}, f"Listo.\n\n{REJECTED}"),
+    ([True], {"IT": [text("Listo.")]}, f"Listo.\n\n{CREATED_WHY}"),
+    ([False, False], {"IT": [create(category="HR"), text("Listo.")]}, f"Listo.\n\n{TWO_REJECTED}"),
+    ([False, False], {"IT": [create(category="HR"), text("El ticket no se creó.")]},
+     f"El ticket no se creó.\n\n{TWO_REJECTED}"),
+    ([True, False], {"IT": [create(category="HR"), text(f"Creé {TICKET_ID}.")]},
+     f"Creé {TICKET_ID}.\n\n{REJECTED}"),
+    ([True], {"IT": [FatalLLMError("x")]}, f"{STOP_MESSAGES['error']} {CREATED_WHY}"),
+    ([False], {"IT": [text("Listo.")], "Finance": [text("Día 5")], "merge": [text("Día 5")]},
+     f"Día 5\n\n{REJECTED}"),
+    ([False], {"IT": [text("Listo.")], "Finance": [text("Día 5")], "merge": [text("El ticket no se creó. Día 5")]},
+     "El ticket no se creó. Día 5"),
+    ([True], {"IT": [text("Listo.")], "Finance": [text("Día 5")], "merge": [text(f"{TICKET_ID}. Día 5")]},
+     f"{TICKET_ID}. Día 5"),
+    ([False], {"IT": [FatalLLMError("x")], "Finance": [FatalLLMError("x")]},
+     f"{STOP_MESSAGES['error']} {REJECTED}"),
+    # Que otra área diga que no se creó ningún ticket no cuenta el rechazo de IT.
+    ([False], {"IT": [text("Listo.")], "Finance": [text("No se creó ningún ticket.")], "merge": [FatalLLMError("x")]},
+     f"{SPLIT}\n\nIT:\nListo.\n\nFinance:\nNo se creó ningún ticket.\n\n{REJECTED}"),
+], ids=[
+    "solo_it_rechazo", "solo_it_creado", "dos_rechazos", "dos_rechazos_uno_contado", "creado_y_rechazo", "corte",
+    "merge_omite", "merge_cuenta", "merge_nombra_creado", "todas_cortadas", "lo_dice_otra_area",
+])
+async def test_ningun_resultado_de_un_ticket_se_calla(approvals, script, answer, parallel, run):
+    saver, script = InMemorySaver(), {role: list(steps) for role, steps in script.items()}
+    script["IT"].insert(0, create())
+    route = [domain for domain in ("IT", "Finance") if domain in script]
+    r, deps = await run(saver=saver, parallel=parallel, router=[routed(*route)], **script)
+    for approve in approvals:
+        s = await resume(deps, saver, r.thread_id, approve)
+    assert s["answer"] == answer
+
+
+@pytest.mark.parametrize("told", [
+    "El ticket no se creó porque lo rechazaste. Si querés, lo intento de nuevo.",
+    "**No se creó el ticket** por el reintegro del hotel, porque lo rechazaste.",
+    "Sí: el ticket por el reintegro del hotel no se creó, porque no aprobaste su creación.",
+    "Sobre el hotel: no se creó ningún ticket, porque cancelaste la creación.",
+    "No creé el ticket.", "No pude crear el ticket porque lo rechazaste.", "Rechazaste el ticket.",
+    "No aprobaste la creación del ticket.",
+    "El ticket fue rechazado.", "El ticket quedó cancelado.", "El ticket que rechazaste no se creó.",
+    f"Creé {TICKET_ID}. El otro ticket no se creó.",
+])
+def test_reconoce_un_rechazo_ya_contado(told):
+    assert tells_rejection(told)
+    assert not tells_rejection(told, 2)  # en singular no alcanza para dos
+
+
+@pytest.mark.parametrize("silent", [
+    "Listo.", "", "Lo rechazaste.", "No se creó.", f"El ticket {TICKET_ID} quedó creado.",
+    "Finanzas puede rechazar el reintegro.", "El reintegro fue rechazado: abrí un ticket.",
+    "Rechazaste la factura, así que hace falta un ticket.", "No se creó el usuario porque falta el ticket.",
+    "Si no se creó el ticket, avisá a IT.", "¿No se creó el ticket?", "Todavía no se creó ningún ticket.",
+    "No se creó ningún ticket todavía; si querés, lo abro.", "Por ahora no se creó ningún ticket.",
+    "No puedo confirmar que no se creó el ticket.", f"El ticket {TICKET_ID} fue rechazado por IT.",
+    "El ticket fue rechazado por el proveedor.", "No se creó ningún otro ticket.",
+    "El ticket no se crea hasta que lo apruebes.", "El ticket dice que el usuario no se creó.",
+])
+def test_ante_la_duda_el_rechazo_no_esta_contado(silent):
+    assert not tells_rejection(silent)
+
+
+@pytest.mark.parametrize("told", [
+    "Los 2 tickets que rechazaste no se crearon.", "No se crearon los tickets porque los rechazaste.",
+    "No se creó ninguno de los dos tickets.", "Rechazaste los dos tickets.",
+])
+def test_dos_rechazos_se_cuentan_en_plural(told):
+    assert tells_rejection(told, 2)
 
 async def test_si_el_merge_omite_el_ticket_creado_lo_agrega_el_codigo(run):
     saver = InMemorySaver()
     r, deps = await paused(run, saver, it=[text(f"Creé {TICKET_ID}")], merge=[text("Listo. Día 5")])
     s = await resume(deps, saver, r.thread_id, True)
-    assert (s["answer"], s["stop_reason"]) == (f"Listo. Día 5\n\n{CREATED}", "respuesta")
+    assert (s["answer"], s["stop_reason"]) == (f"Listo. Día 5\n\n{CREATED_WHY}", "respuesta")
 
 
 # Sin merge que integre, el código cuenta lo que pasó con cada ticket según el estado. Un creado se da por
-# contado si el texto ya trae el ID y el motivo. Un rechazo no se puede reconocer en el texto: se dice siempre.
-SPLIT = "No pude integrar las respuestas en una sola, así que van por separado."
+# contado si el texto ya trae el ID y el motivo; un rechazo, si su área dice claramente que no se creó.
 
 
 @pytest.mark.parametrize("parallel", [True, False])
@@ -513,7 +587,7 @@ SPLIT = "No pude integrar las respuestas en una sola, así que van por separado.
     (True, f"Creé {TICKET_ID}: {DESC.upper()}", None),
     (False, "Listo.", REJECTED),
     (False, "Finanzas puede rechazar el reintegro.", REJECTED),
-    (False, "No se creó porque lo rechazaste.", REJECTED),
+    (False, "No se creó el ticket porque lo rechazaste.", None),
 ], ids=["creado_omitido", "creado_sin_motivo", "creado_completo", "omitido", "otro_rechazo", "contado"])
 async def test_si_falla_el_merge_se_cuenta_lo_que_paso_con_el_ticket(
     approve, it, note, failure, parallel, run, monkeypatch
@@ -535,7 +609,7 @@ async def test_si_falla_el_merge_se_cuenta_lo_que_paso_con_el_ticket(
 @pytest.mark.parametrize("parallel", [True, False])
 @pytest.mark.parametrize("approve,it,note", [
     (True, "Listo.", f" {CREATED_WHY}"), (True, f"Creé {TICKET_ID}: {DESC}", ""),
-    (False, "Listo.", f" {REJECTED}"), (False, "Lo rechazaste.", f" {REJECTED}"),
+    (False, "Listo.", f" {REJECTED}"), (False, "Lo rechazaste.", f" {REJECTED}"), (False, "El ticket no se creó.", ""),
 ])
 async def test_si_solo_queda_la_parte_de_it_se_cuenta_lo_que_paso_con_el_ticket(
     approve, it, note, parallel, run
@@ -588,7 +662,7 @@ def test_el_motivo_del_ticket_va_en_una_linea_y_puede_faltar():
     ]
 
 
-@pytest.mark.parametrize("answer,note", [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED}")])
+@pytest.mark.parametrize("answer,note", [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED_WHY}")])
 async def test_un_dominio_que_omite_el_ticket_creado_lo_agrega_el_codigo(answer, note, run):
     saver = InMemorySaver()
     r, deps = await run(saver=saver, router=[routed("IT")], IT=[create(), text(answer)])

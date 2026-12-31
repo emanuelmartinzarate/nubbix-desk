@@ -230,7 +230,28 @@ async def test_repetida_no_ejecuta_nada_del_turno(deps_with):
     assert deps.tickets.calls == []
 
 
-# Un corte no puede ocultar un ticket que sí se creó.
+# Lo que pasó con un ticket no se calla, ni en un corte ni si el modelo no lo cuenta. Igual que en el grafo.
+CREATED_NOTE = f"El ticket {TICKET['ticket_id']} («{DESC}») sí quedó creado."
+REJECTED_NOTE = "El ticket que rechazaste no se creó."
+
+
+@pytest.mark.parametrize("approve,said,note", [
+    (True, "Listo.", CREATED_NOTE), (True, f"Creé {TICKET['ticket_id']}.", None),
+    (False, "Listo.", REJECTED_NOTE), (False, "El ticket no se creó porque lo rechazaste.", None),
+])
+async def test_se_agrega_lo_que_el_modelo_no_cuenta_del_ticket(approve, said, note, deps_with):
+    r = await run(deps_with([create(), text(said)]), answering(approve))
+    assert r.answer == (f"{said}\n\n{note}" if note else said)
+
+
+async def test_dos_rechazos_sin_contar_se_avisan_juntos(deps_with):
+    r = await run(deps_with([create(), create(category="HR"), text("Listo.")]), answering(False))
+    assert r.answer == "Listo.\n\nLos 2 tickets que rechazaste no se crearon."
+
+
+async def test_el_corte_cuenta_el_ticket_rechazado(deps_with):
+    r = await run(deps_with([create(), FatalLLMError("x")]), answering(False))
+    assert r.answer == f"{STOP_MESSAGES['error']} {REJECTED_NOTE}"
 
 
 @pytest.mark.parametrize("reason,responses,overrides", [
@@ -241,7 +262,7 @@ async def test_repetida_no_ejecuta_nada_del_turno(deps_with):
 async def test_el_corte_nombra_el_ticket_creado(reason, responses, overrides, deps_with):
     r = await run(deps_with(responses(), **overrides), answering(True))
     assert r.stop_reason == reason
-    assert r.answer == f"{STOP_MESSAGES[reason]} El ticket TICK-A1B2C3 sí quedó creado."
+    assert r.answer == f"{STOP_MESSAGES[reason]} {CREATED_NOTE}"
 
 
 async def test_el_corte_nombra_el_ticket_aunque_falle_otra_herramienta_del_turno(deps_with):
@@ -253,7 +274,7 @@ async def test_el_corte_nombra_el_ticket_aunque_falle_otra_herramienta_del_turno
 
     step = turn(create(), tool("get_ticket_status", ticket_id="TICK-A1B2C3"))
     r = await run(deps_with([step], tickets=FailsAfterCreate()), answering(True))
-    assert r.answer == stop_answer("error", ["TICK-A1B2C3"])
+    assert r.answer == f"{STOP_MESSAGES['error']} {CREATED_NOTE}"
 
 
 async def test_un_alta_rechazada_por_el_server_no_se_anuncia(deps_with):
@@ -330,7 +351,7 @@ async def test_alta_aprobada_contra_el_server_real(max_steps, reason, deps_with,
     if reason == "respuesta":
         assert ticket_id in tool_results(deps)[0]["content"]
     else:
-        assert r.answer == stop_answer(reason, [ticket_id])
+        assert r.answer == stop_answer(reason, [ticket_id], reasons={ticket_id: DESC})
 
 
 # Validación de la entrada y dependencias.
@@ -456,11 +477,11 @@ def test_cli_corte_por_limite_sale_con_0(cli, capsys):
 
 def test_cli_sin_terminal_rechaza(cli, capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO("s\n"))
-    code, deps = cli(["creá un ticket", "--user", USER], [create(), text("No se creó")])
+    code, deps = cli(["creá un ticket", "--user", USER], [create(), text("No se creó el ticket")])
     captured = capsys.readouterr()
     assert code == 0 and deps.tickets.calls == []
     assert DESC in captured.err
-    assert json.loads(captured.out)["answer"] == "No se creó"
+    assert json.loads(captured.out)["answer"] == "No se creó el ticket"
 
 
 @pytest.mark.parametrize("typed,created", [("s\n", 1), ("S\n", 1), ("n\n", 0), ("\n", 0), ("", 0)])
