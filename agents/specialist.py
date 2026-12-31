@@ -41,10 +41,15 @@ _AREA_TOPICS = {
         "bonos por desempeño y facturación"
     ),
 }
+# Con «solo por IT» a secas, el modelo descarta el motivo de un ticket cuando el tema es de otra área.
+_AND_TICKETS = " y por los tickets de toda la empresa"
 _TICKETS_ARE_MINE = (
-    "Eso vale para las preguntas, no para los tickets: crear un ticket o consultar uno es siempre tuyo, sea "
-    "cual sea su tema, incluso uno de los de arriba. Si pide uno y da un motivo, empezá por la llamada a "
-    "create_ticket, sin escribir nada antes."
+    "Lo de descartar vale para las preguntas, no para los tickets: crear un ticket o consultar uno es siempre "
+    "tuyo, sea cual sea su tema, incluso uno de los de arriba. Si el mensaje pide un ticket y afirma que algo "
+    "falla, falta o está mal, ese es el motivo aunque nombre un tema de otra área: empezá por la llamada a "
+    "create_ticket. Solo lo que pregunta aparte es para descartar. Por ejemplo, «¿Me abrís un ticket? El "
+    "estipendio vino por la mitad. ¿Y cuántos días tengo para estudiar?» → create_ticket con «El estipendio "
+    "vino por la mitad.», y la pregunta de los días se descarta."
 )
 _TICKETS_ARE_ITS = (
     "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "
@@ -121,7 +126,8 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
                 tickets = _TICKETS_ARE_MINE
             else:
                 tickets = _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
-            system += render(shared, others=listed, tickets=tickets, area=_AREA_NAMES[state["domain"]])
+            area = _AREA_NAMES[state["domain"]] + (_AND_TICKETS if state["domain"] == "IT" else "")
+            system += render(shared, others=listed, tickets=tickets, area=area)
         return system
 
     def toolbox_of(state: SpecialistState) -> Toolbox:

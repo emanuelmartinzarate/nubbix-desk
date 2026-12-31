@@ -171,10 +171,11 @@ async def test_cada_rama_sabe_que_otras_areas_contestan(run):
     )
     calls = dict(deps.llm.calls)
     areas = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
+    own = areas | {"IT": "IT y por los tickets de toda la empresa"}
     for domain, area in areas.items():
         base = load_prompt(PROMPT_VERSIONS[domain]).system
         extra = calls[domain]["system"].removeprefix(base)
-        assert f"contestás solo por {area}." in extra
+        assert f"contestás solo por {own[domain]}." in extra
         assert [other for other in areas.values() if f"- {other}: " in extra] == [
             other for other in areas.values() if other != area
         ]

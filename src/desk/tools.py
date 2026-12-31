@@ -76,14 +76,14 @@ _SEARCH_SCOPES = {
 
 _CREATE_TICKET = _tool(
     "create_ticket",
-    "Crea un ticket a nombre del empleado, para cualquier área de la empresa. Usala apenas pide un ticket o "
-    "registrar un reclamo o pedido y da algún motivo, por corto que sea; ante una consulta o un problema sin "
-    "ese pedido, no la uses. El sistema le pide la confirmación al empleado antes de crearlo: no se la "
-    "pidas vos.",
+    "Propone un ticket a nombre del empleado, para cualquier área de la empresa. El sistema se lo muestra y "
+    "lo crea solo si lo aprueba. Usala apenas pide un ticket o registrar un reclamo o pedido, como orden o "
+    "como pregunta, y el mensaje trae algún motivo, aunque sean dos palabras: no hacen falta más detalles. "
+    "Ante una consulta o un problema sin ese pedido, no la uses.",
     category={"enum": list(CATEGORIES), "description": "Área que tiene que atenderlo."},
     description={
-        "description": "El problema o pedido en palabras claras, de 10 a 1000 caracteres. Solo lo que contó "
-        "el empleado: sin causas supuestas, fechas ni detalles que no haya dicho.",
+        "description": "El motivo con las palabras del empleado, en una oración de 10 a 1000 caracteres. Sin "
+        "causas, fechas, pedidos ni detalles que no haya escrito.",
     },
 )
 _GET_TICKET_STATUS = _tool(
