@@ -171,11 +171,19 @@ async def test_cada_rama_sabe_que_otras_areas_contestan(run):
     )
     calls = dict(deps.llm.calls)
     areas = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
-    own = areas | {"IT": "IT y por los tickets de toda la empresa"}
+    scopes = areas | {"IT": "IT y por los tickets de toda la empresa"}
     for domain, area in areas.items():
         base = load_prompt(PROMPT_VERSIONS[domain]).system
         extra = calls[domain]["system"].removeprefix(base)
-        assert f"contestás solo por {own[domain]}." in extra
+        flat = " ".join(extra.split())
+        # El alcance de IT suma los tickets, pero solo en la primera frase.
+        assert f"Vos contestás solo por {scopes[domain]}. De estos temas ya se ocupa otra área:" in flat
+        assert f"La respuesta termina cuando contestaste los pedidos de {area}." in flat
+        assert f"avisar que falta un dato vale solo para los pedidos de {area}: ahí" in flat
+        # IT no descarta el problema que es motivo de un ticket.
+        everything = "Descartá todo lo que sea de esos temas, ya sea una pregunta, un pedido o un problema, sin"
+        assert (everything in flat) == (domain != "IT")
+        assert ("los pedidos si el mensaje no pide un ticket, sin contar" in flat) == (domain == "IT")
         assert [other for other in areas.values() if f"- {other}: " in extra] == [
             other for other in areas.values() if other != area
         ]

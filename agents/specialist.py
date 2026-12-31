@@ -43,14 +43,20 @@ _AREA_TOPICS = {
     ),
 }
 # Con «solo por IT» a secas, el modelo descarta el motivo de un ticket cuando el tema es de otra área.
-_AND_TICKETS = " y por los tickets de toda la empresa"
+_AREA_SCOPES = _AREA_NAMES | {"IT": "IT y por los tickets de toda la empresa"}
+_DISCARD = "Descartá todo lo que sea de esos temas, ya sea una pregunta, un pedido o un problema"
+_DISCARD_BUT_TICKETS = (
+    "Descartá las preguntas sobre esos temas, y también los problemas y los pedidos si el mensaje no pide un "
+    "ticket"
+)
 _TICKETS_ARE_MINE = (
-    "Lo de descartar vale para las preguntas, no para los tickets: crear un ticket o consultar uno es siempre "
-    "tuyo, sea cual sea su tema, incluso uno de los de arriba. Si el mensaje pide un ticket y afirma que algo "
-    "falla, falta o está mal, ese es el motivo aunque nombre un tema de otra área: empezá por la llamada a "
-    "create_ticket. Solo lo que pregunta aparte es para descartar. Por ejemplo, «¿Me abrís un ticket? El "
-    "estipendio vino por la mitad. ¿Y cuántos días tengo para estudiar?» → create_ticket con «El estipendio "
-    "vino por la mitad.», y la pregunta de los días se descarta."
+    "La excepción son los tickets: crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, "
+    "incluso uno de los de arriba. Si el mensaje pide un ticket, lo que afirma (una falla, un reclamo o algo "
+    "que el empleado quiere o necesita) es el motivo y no se descarta, aunque nombre un tema de otra área: "
+    "empezá por la llamada a create_ticket. De esos temas descartá solo lo que pregunta aparte. Por ejemplo, "
+    "en «Hola, ¿te puedo pedir un ticket? Resulta que el estipendio vino por la mitad. Ah, y quería saber "
+    "cuántos días tengo para estudiar», el motivo es «El estipendio vino por la mitad.» y lo de los días se "
+    "descarta."
 )
 _TICKETS_ARE_ITS = (
     "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "
@@ -124,11 +130,13 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         if others := state["peers"]:
             listed = "\n".join(f"- {_AREA_NAMES[d]}: {_AREA_TOPICS[d]}." for d in others)
             if state["domain"] == "IT":
-                tickets = _TICKETS_ARE_MINE
+                discard, tickets = _DISCARD_BUT_TICKETS, _TICKETS_ARE_MINE
             else:
-                tickets = _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
-            area = _AREA_NAMES[state["domain"]] + (_AND_TICKETS if state["domain"] == "IT" else "")
-            system += render(shared, others=listed, tickets=tickets, area=area)
+                discard, tickets = _DISCARD, _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
+            system += render(
+                shared, others=listed, discard=discard, tickets=tickets, scope=_AREA_SCOPES[state["domain"]],
+                area=_AREA_NAMES[state["domain"]],
+            )
         return system
 
     def toolbox_of(state: SpecialistState) -> Toolbox:
