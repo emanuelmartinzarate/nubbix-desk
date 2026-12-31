@@ -44,8 +44,8 @@ router y el merge son solo del grafo: el agente único no tiene esas piezas.
 ## Lo que empeoró en el camino
 
 - **El router v2 rompió los pedidos de ticket.** Al ampliar los temas, empezó a sumar el área del asunto: un ticket por un
-  error en el recibo de sueldo iba a IT y a Finance. En la comparación de abajo, los tickets bajaron de 19 a 16 de 24. El router v3 decide
-  primero si piden un ticket y toma las otras áreas solo de lo que se pregunta aparte.
+  error en el recibo de sueldo iba a IT y a Finance. En la comparación de abajo, los tickets bajaron de 19 a 16 de 24.
+  El router v3 decide primero si piden un ticket y toma las otras áreas solo de lo que se pregunta aparte.
 - **Una frase fija para «no tengo nada que agregar».** Se usó bien 1 vez y mal 4 en 67 corridas, y podía ocultar un
   ticket rechazado. Se quitó.
 - **Un ticket que nadie pidió.** Una versión intermedia lo proponía ante un problema de IT acompañado de otra pregunta.
