@@ -10,11 +10,24 @@ grafo, resuelve 103/120 a USD 0,00089. Son 40 casos por 3 repeticiones
 
 ## Para evaluar en 15 minutos
 
-Todo se corre desde la raíz del repo. Hace falta Python 3.12 y una clave de Anthropic.
-En Debian o Ubuntu, el paso 1 necesita el paquete `python3.12-venv`. Con `uv` alcanza `uv venv --seed -p 3.12 .venv`.
+Hay cuatro formas de verlo, de menor a mayor preparación:
+
+| Opción | Qué hace falta | Qué se ve |
+|---|---|---|
+| Solo leer | Nada | [Resultados](#resultados), [ejemplos](docs/examples/) y [ocho trazas](docs/traces/README.md) |
+| Correr los tests | Python 3.12. Pasos 1 y 6 | La suite completa, sin red ni claves |
+| Usar el sistema | Además, una clave de Anthropic. Pasos 1 a 5 | Consultas y tickets reales, a unos USD 0,001 cada uno |
+| Completo | Además, Docker y una clave de OpenAI | [Trazas en la web de Langfuse](#con-trazas-langfuse) y [evals](#evals) con el juez |
+
+Docker se usa solo para Langfuse: la aplicación corre con Python y arranca sola el server MCP. Se probó en Linux (WSL2). En
+Windows conviene usar WSL; en Windows nativo y en macOS no se probó.
+
+Todo se corre desde la raíz del repo. En Debian o Ubuntu, el paso 1 necesita el paquete `python3.12-venv`. Con `uv` alcanza `uv venv --seed -p 3.12 .venv`.
 
 ```bash
-# 1. Instalar
+# 1. Clonar e instalar
+git clone https://github.com/emanuelmartinzarate/nubbix-desk.git
+cd nubbix-desk
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -56,7 +69,8 @@ LANGFUSE_PUBLIC_KEY=pk-lf-nubbix-demo
 LANGFUSE_SECRET_KEY=sk-lf-nubbix-demo
 ```
 
-La web está en <http://localhost:3000>. Usuario, contraseña, cómo pararlo y qué trae cada traza:
+La web está en <http://localhost:3000>: usuario `demo@nubbix.com`, contraseña `demo-solo-local`, solo para esta instancia
+local. Arranca vacía y muestra las consultas que se hagan desde ahí. Cómo pararlo y qué trae cada traza:
 [`infra/langfuse/README.md`](infra/langfuse/README.md).
 
 ### Evals
