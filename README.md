@@ -11,6 +11,7 @@ grafo, resuelve 103/120 a USD 0,00089. Son 40 casos por 3 repeticiones
 ## Para evaluar en 15 minutos
 
 Todo se corre desde la raíz del repo. Hace falta Python 3.12 y una clave de Anthropic.
+En Debian o Ubuntu, el paso 1 necesita el paquete `python3.12-venv`. Con `uv` alcanza `uv venv --seed -p 3.12 .venv`.
 
 ```bash
 # 1. Instalar
