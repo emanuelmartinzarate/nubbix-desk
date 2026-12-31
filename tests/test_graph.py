@@ -13,10 +13,11 @@ from agents import graph as graph_module
 from agents.graph import build_graph, run_query
 from agents.merge import PROMPT_VERSION as MERGE_VERSION
 from agents.specialist import PROMPT_VERSIONS
+from desk.budget import BudgetExceeded
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
-from desk.result import STOP_MESSAGES, stop_answer
+from desk.result import STOP_MESSAGES, UNCONFIRMED_TICKET, stop_answer, ticket_notes
 from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
 from mcp_server.validation import InvalidInput
 
@@ -24,6 +25,8 @@ QUERY = "Tengo dos dudas distintas"
 MISSING_FINANCE = "No pude completar la parte de Finance."
 TICKET_ID = "TICK-A1B2C3"
 CREATED = f"El ticket {TICKET_ID} sí quedó creado."
+CREATED_WHY = f"El ticket {TICKET_ID} («{DESC}») sí quedó creado."
+REJECTED = "El ticket que rechazaste no se creó."
 
 
 @pytest.fixture
@@ -420,15 +423,14 @@ NOT_MINE = "Eso no es de mi área."
 
 
 @pytest.mark.parametrize("parallel", [True, False])
-@pytest.mark.parametrize("merge_fails", [False, True])
 @pytest.mark.parametrize("approve", [True, False])
-async def test_lo_que_paso_con_el_ticket_no_se_pierde_aunque_nadie_conteste_nada(
-    approve, merge_fails, parallel, run
+async def test_el_merge_recibe_a_it_y_su_ticket_aunque_nadie_conteste_nada(
+    approve, parallel, run
 ):
     saver = InMemorySaver()
     r, deps = await run(
         saver=saver, parallel=parallel, router=[routed("IT", "Finance")], IT=[create(), text("Listo, eso es todo.")],
-        Finance=[text(NOT_MINE)], merge=[FatalLLMError("x")] if merge_fails else [text("Integrado")],
+        Finance=[text(NOT_MINE)], merge=[text("Integrado")],
     )
     s = await resume(deps, saver, r.thread_id, approve)
     facts = [{"estado": "creado", "ticket": TICKET_ID, "motivo": DESC}] if approve else [{"estado": "rechazado"}]
@@ -436,8 +438,6 @@ async def test_lo_que_paso_con_el_ticket_no_se_pierde_aunque_nadie_conteste_nada
     assert payload["hechos_tickets"] == facts
     assert [p["area"] for p in payload["partes"]] == ["IT", "Finance"]  # ninguna rama terminada se descarta
     assert (TICKET_ID in s["answer"]) == approve
-    if merge_fails:
-        assert "IT:\nListo, eso es todo." in s["answer"] and NOT_MINE in s["answer"]
 
 
 def test_un_ticket_sin_motivo_guardado_no_manda_la_clave_vacia():
@@ -459,9 +459,6 @@ async def test_dos_tickets_dan_dos_hechos(run):
     assert merge_payload(deps)["hechos_tickets"] == [
         {"estado": "creado", "ticket": TICKET_ID, "motivo": DESC}, {"estado": "rechazado"},
     ]
-
-
-REJECTED = "El ticket que rechazaste no se creó."
 
 
 async def test_un_rechazo_se_avisa_si_it_se_corta_despues(run):
@@ -503,14 +500,92 @@ async def test_si_el_merge_omite_el_ticket_creado_lo_agrega_el_codigo(run):
     assert (s["answer"], s["stop_reason"]) == (f"Listo. Día 5\n\n{CREATED}", "respuesta")
 
 
-async def test_si_falla_el_merge_el_ticket_creado_se_nombra_una_vez(run):
-    for it, note in [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED}")]:
-        saver = InMemorySaver()
-        r, deps = await paused(run, saver, it=[text(it)], merge=[FatalLLMError("x")])
-        s = await resume(deps, saver, r.thread_id, True)
-        assert s["stop_reason"] == "error"
-        assert s["answer"].endswith(f"IT:\n{it}\n\nFinance:\nDía 5{note}")
-        assert s["answer"].count(TICKET_ID) == 1
+# Sin merge que integre, el código cuenta lo que pasó con cada ticket según el estado. Un creado se da por
+# contado si el texto ya trae el ID y el motivo. Un rechazo no se puede reconocer en el texto: se dice siempre.
+SPLIT = "No pude integrar las respuestas en una sola, así que van por separado."
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("failure", ["error", "max_costo", "max_tiempo"])
+@pytest.mark.parametrize("approve,it,note", [
+    (True, "Listo.", CREATED_WHY),
+    (True, f"Creé {TICKET_ID}.", CREATED_WHY),
+    (True, f"Creé {TICKET_ID}: {DESC.upper()}", None),
+    (False, "Listo.", REJECTED),
+    (False, "Finanzas puede rechazar el reintegro.", REJECTED),
+    (False, "No se creó porque lo rechazaste.", REJECTED),
+], ids=["creado_omitido", "creado_sin_motivo", "creado_completo", "omitido", "otro_rechazo", "contado"])
+async def test_si_falla_el_merge_se_cuenta_lo_que_paso_con_el_ticket(
+    approve, it, note, failure, parallel, run, monkeypatch
+):
+    if failure == "max_tiempo":
+        async def late(*_):
+            raise BudgetExceeded("max_tiempo")
+        monkeypatch.setattr(graph_module, "merge_parts", late)
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, parallel=parallel, router=[routed("IT", "Finance")], IT=[create(), text(it)],
+        Finance=[text("Día 5", cost_usd=0.03 if failure == "max_costo" else 0.0)], merge=[FatalLLMError("x")],
+    )
+    s = await resume(deps, saver, r.thread_id, approve)
+    assert s["stop_reason"] == failure
+    assert s["answer"] == "\n\n".join([SPLIT, f"IT:\n{it}", "Finance:\nDía 5", *([note] if note else [])])
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("approve,it,note", [
+    (True, "Listo.", f" {CREATED_WHY}"), (True, f"Creé {TICKET_ID}: {DESC}", ""),
+    (False, "Listo.", f" {REJECTED}"), (False, "Lo rechazaste.", f" {REJECTED}"),
+])
+async def test_si_solo_queda_la_parte_de_it_se_cuenta_lo_que_paso_con_el_ticket(
+    approve, it, note, parallel, run
+):
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, parallel=parallel, router=[routed("IT", "Finance")], IT=[create(), text(it)],
+        Finance=[FatalLLMError("x")],
+    )
+    s = await resume(deps, saver, r.thread_id, approve)
+    assert s["answer"] == f"{it}\n\n{MISSING_FINANCE}{note}"
+
+
+async def test_si_falla_el_merge_se_cuentan_todos_los_tickets(run):
+    """Uno creado y otro rechazado, y además un área cortada."""
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, router=[routed("HR", "IT", "Finance")], HR=[text("14 días")], Finance=[FatalLLMError("x")],
+        IT=[create(), create(category="HR"), text("Listo.")],
+        merge=[FatalLLMError("x")],
+    )
+    for approve in (True, False):
+        s = await resume(deps, saver, r.thread_id, approve)
+    assert s["answer"].endswith(f"Listo.\n\n{MISSING_FINANCE} {CREATED_WHY} {REJECTED}")
+
+
+async def test_si_falla_el_merge_un_alta_sin_confirmar_se_dice_una_vez(run):
+    tickets, saver = FakeTickets(), InMemorySaver()
+    tickets.reply = ToolBackendError("timeout")
+    r, deps = await run(
+        saver=saver, tickets=tickets, router=[routed("HR", "IT", "Finance")], HR=[text("14 días")],
+        IT=[create()], Finance=[text("Día 5")], merge=[FatalLLMError("x")],
+    )
+    s = await resume(deps, saver, r.thread_id, True)
+    assert s["answer"].count(UNCONFIRMED_TICKET) == 1
+
+
+def test_varios_rechazos_se_cuentan_en_una_frase():
+    assert ticket_notes([], False, 2) == ["Los 2 tickets que rechazaste no se crearon."]
+
+
+def test_el_motivo_del_ticket_va_en_una_linea_y_puede_faltar():
+    """Lo escribió un modelo. En una pausa guardada por una versión anterior no está."""
+    assert ticket_notes([TICKET_ID], False, reasons={TICKET_ID: "No\nanda"}) == [
+        f"El ticket {TICKET_ID} («No anda») sí quedó creado."
+    ]
+    assert ticket_notes([TICKET_ID], False, reasons={}) == [CREATED]
+    assert ticket_notes(["TICK-A", "TICK-B"], False, reasons={"TICK-B": "Mouse"}) == [
+        "Los tickets TICK-A y TICK-B («Mouse») sí quedaron creados."
+    ]
 
 
 @pytest.mark.parametrize("answer,note", [(f"Creé {TICKET_ID}", ""), ("Listo", f"\n\n{CREATED}")])
@@ -525,7 +600,7 @@ async def test_un_ticket_creado_en_una_rama_cortada_se_nombra(run):
     saver = InMemorySaver()
     r, deps = await paused(run, saver, it=[FatalLLMError("x")])
     s = await resume(deps, saver, r.thread_id, True)
-    assert s["answer"] == f"Día 5\n\nNo pude completar la parte de IT. {CREATED}"
+    assert s["answer"] == f"Día 5\n\nNo pude completar la parte de IT. {CREATED_WHY}"
 
 
 @pytest.mark.parametrize(

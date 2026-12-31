@@ -34,31 +34,39 @@ _REJECTED_TICKET = "El ticket que rechazaste no se creó."
 
 
 def ticket_notes(
-    created_tickets: list[str], unconfirmed_ticket: bool, rejected_ticket: bool = False
+    created_tickets: list[str], unconfirmed_ticket: bool, rejected_tickets: int = 0, *,
+    reasons: dict[str, str] | None = None,
 ) -> list[str]:
-    """Las frases que cuentan qué altas se hicieron, pudieron haberse hecho o se rechazaron."""
+    """Las frases que cuentan qué altas se hicieron, pudieron haberse hecho o se rechazaron.
+
+    `reasons`: para qué es cada ticket creado, si además hay que decirlo.
+    """
+    reasons = reasons or {}
+    named = [f"{t} («{one_line(reasons[t])}»)" if reasons.get(t) else t for t in created_tickets]
     notes = []
-    if len(created_tickets) == 1:
-        notes.append(f"El ticket {created_tickets[0]} sí quedó creado.")
-    elif created_tickets:
-        listed = f"{', '.join(created_tickets[:-1])} y {created_tickets[-1]}"
+    if len(named) == 1:
+        notes.append(f"El ticket {named[0]} sí quedó creado.")
+    elif named:
+        listed = f"{', '.join(named[:-1])} y {named[-1]}"
         notes.append(f"Los tickets {listed} sí quedaron creados.")
     if unconfirmed_ticket:
         notes.append(UNCONFIRMED_TICKET)
-    if rejected_ticket:
+    if rejected_tickets == 1:
         notes.append(_REJECTED_TICKET)
+    elif rejected_tickets:
+        notes.append(f"Los {rejected_tickets} tickets que rechazaste no se crearon.")
     return notes
 
 
 def stop_answer(
     reason: str, created_tickets: list[str], *, unconfirmed_ticket: bool = False,
-    rejected_ticket: bool = False,
+    rejected_tickets: int = 0,
 ) -> str:
     """El mensaje de un corte. Lo que sí se hizo, o pudo haberse hecho, no se oculta.
 
     `unconfirmed_ticket`: un alta aprobada falló sin saberse si el server llegó a guardar el ticket.
     """
-    notes = ticket_notes(created_tickets, unconfirmed_ticket, rejected_ticket)
+    notes = ticket_notes(created_tickets, unconfirmed_ticket, rejected_tickets)
     return " ".join([STOP_MESSAGES[reason], *notes])
 
 
