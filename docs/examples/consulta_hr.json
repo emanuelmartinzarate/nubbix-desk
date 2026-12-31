@@ -1,15 +1,15 @@
 {
-  "query": "Me caso en marzo, ¿cuántos días de licencia me corresponden?",
+  "query": "¿Cuántos días me dan si me mudo?",
   "route": [
     "HR"
   ],
-  "answer": "Por casamiento te corresponden **10 días corridos** de licencia remunerada, según la política de Licencias y Vacaciones.\n\nSi necesitás más detalles sobre cómo solicitarla o si tenés alguna duda puntual, consultalo con el equipo de People (Recursos Humanos).",
+  "answer": "No encontré en la documentación de RR. HH. ningún día de licencia específico por mudanza. Las licencias especiales remuneradas que sí están previstas son: nacimiento o adopción (15 días corridos para el progenitor no gestante), matrimonio (10 días corridos), fallecimiento de familiar directo (3 días hábiles) y hasta 10 días al año para exámenes universitarios.\n\nSi necesitás días por mudanza, consultalo con el equipo de People (Recursos Humanos) para saber si hay alguna excepción o modalidad que aplique a tu caso.",
   "tools_used": [
     "search_docs"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0006175,
+  "cost_usd": 0.0006668,
   "trace_id": null,
-  "thread_id": "9d4f5a963ddf4540bb17c8c8ba63d29c"
+  "thread_id": "0ee2d906128941b5ba084135b895a0ec"
 }

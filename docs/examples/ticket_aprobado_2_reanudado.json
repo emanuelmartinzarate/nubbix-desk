@@ -3,13 +3,13 @@
   "route": [
     "IT"
   ],
-  "answer": "Listo, creé el ticket **TICK-YAXR8H** en IT por el parpadeo del monitor de tu escritorio. Está abierto y todavía sin novedades. Guardá el ID para consultarlo después.",
+  "answer": "Listo, creé el ticket **TICK-1MHWAW** en IT por el monitor que parpadea desde ayer. Está abierto y todavía sin novedades.",
   "tools_used": [
     "create_ticket"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0007294,
+  "cost_usd": 0.0009226,
   "trace_id": null,
-  "thread_id": "7bc53fcdcb6a47e6bea19f9efa514f42"
+  "thread_id": "843df84971a84e4abfa4f60f6a44de26"
 }

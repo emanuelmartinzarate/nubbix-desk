@@ -1,15 +1,15 @@
 {
-  "query": "¿Cada cuánto vence la contraseña de Google Workspace y qué largo mínimo tiene que tener?",
+  "query": "¿Cuánto tarda IT en darme un permiso de lectura en Jira?",
   "route": [
     "IT"
   ],
-  "answer": "Según el manual de IT y Seguridad, las contraseñas de Google Workspace **vencen cada 90 días** y tienen que tener **un mínimo de 16 caracteres**.",
+  "answer": "Según el manual, los permisos de lectura en Jira (y en los demás sistemas) se piden con un ticket en la mesa de ayuda de IT, y el tiempo estándar de resolución es de **4 horas hábiles**.\n\nSi querés, puedo crearte el ticket para pedir el acceso de lectura a Jira. Decime si lo querés así.",
   "tools_used": [
     "search_docs"
   ],
   "steps": 3,
   "stop_reason": "respuesta",
-  "cost_usd": 0.0008232,
+  "cost_usd": 0.0010615,
   "trace_id": null,
-  "thread_id": "226ec4d6f50a4d04a740d42081ba75f0"
+  "thread_id": "64aa9ad5c4a344549652818bf41c4e5a"
 }
