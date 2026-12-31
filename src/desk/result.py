@@ -26,10 +26,6 @@ STOP_MESSAGES: dict[str, str] = {
 TICKET_REJECTED = "El empleado rechazó la creación del ticket"
 ONE_TICKET_PER_TURN = "Un ticket por vez"
 
-# Lo que recibe el empleado si ninguna de las áreas consultadas tenía nada para contestar.
-NOT_FOUND = (
-    "No encontré esa información en la documentación. Consultala con el área del tema o por Slack (#it-help)."
-)
 
 UNCONFIRMED_TICKET = (
     "No pude confirmar si el ticket quedó creado: verificalo en #it-help antes de pedirlo de nuevo."

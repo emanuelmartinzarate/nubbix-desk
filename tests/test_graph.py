@@ -12,11 +12,11 @@ from langgraph.types import Command
 from agents import graph as graph_module
 from agents.graph import build_graph, run_query
 from agents.merge import PROMPT_VERSION as MERGE_VERSION
-from agents.specialist import NOTHING_TO_ADD, PROMPT_VERSIONS
+from agents.specialist import PROMPT_VERSIONS
 from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import ToolBackendError
 from desk.prompts import load_prompt
-from desk.result import NOT_FOUND, STOP_MESSAGES, stop_answer
+from desk.result import STOP_MESSAGES, stop_answer
 from fakes import DESC, USER, FakeTickets, RoleLLM, create, routed, text, tool
 from mcp_server.validation import InvalidInput
 
@@ -114,7 +114,7 @@ async def test_dos_dominios_se_integran(parallel, run):
     assert json.loads(call["messages"][0]["content"]) == {
         "consulta": QUERY,
         "partes": [{"area": "HR", "texto": "Parte HR"}, {"area": "Finance", "texto": "Parte Finance"}],
-        "hechos_tickets": [],
+        "hechos_tickets": [], "areas_cortadas": [],
     }
 
 
@@ -178,7 +178,6 @@ async def test_cada_rama_sabe_que_otras_areas_contestan(run):
         extra = calls[domain]["system"].removeprefix(base)
         flat = " ".join(extra.split())
         assert f"Vos contestás por {scopes[domain]}." in flat  # el alcance de IT suma los tickets
-        assert f"«{NOTHING_TO_ADD}»" in flat
         assert [other for other in areas.values() if f"- {other}: " in extra] == [
             other for other in areas.values() if other != area
         ]
@@ -227,34 +226,6 @@ async def test_al_reanudar_el_prompt_es_el_mismo_que_antes_de_la_pausa(run, tmp_
 async def test_con_un_solo_dominio_el_prompt_no_cambia(run):
     _, deps = await run(router=[routed("HR")], HR=[text("a")])
     assert dict(deps.llm.calls)["HR"]["system"] == load_prompt(PROMPT_VERSIONS["HR"]).system
-
-
-# Un área sin nada que contestar.
-
-
-@pytest.mark.parametrize("nothing", [NOTHING_TO_ADD, f"**{NOTHING_TO_ADD.rstrip('.').upper()}**\n"])
-async def test_un_area_sin_nada_que_agregar_no_llega_a_la_respuesta(nothing, run):
-    r, deps = await run(router=[routed("HR", "Finance")], HR=[text(nothing)], Finance=[text("Día 5")])
-    assert (r.answer, r.stop_reason, r.route) == ("Día 5", "respuesta", ["HR", "Finance"])
-    assert "merge" not in deps.llm.roles and r.steps == 3
-
-
-async def test_el_merge_no_recibe_las_areas_sin_nada_que_agregar(run):
-    _, deps = await run(
-        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text(NOTHING_TO_ADD)], Finance=[text("c")],
-        merge=[text("ac")],
-    )
-    assert [p["area"] for p in merge_payload(deps)["partes"]] == ["HR", "Finance"]
-
-
-async def test_si_ningun_area_tiene_nada_se_dice_que_no_esta(run):
-    r, _ = await run(router=[routed("HR", "Finance")], HR=[text(NOTHING_TO_ADD)], Finance=[text(NOTHING_TO_ADD)])
-    assert (r.answer, r.stop_reason) == (NOT_FOUND, "respuesta")
-
-
-async def test_sin_nada_que_agregar_igual_se_avisa_la_parte_que_falta(run):
-    r, _ = await run(router=[routed("HR", "Finance")], HR=[text(NOTHING_TO_ADD)], Finance=[text("")])
-    assert (r.answer, r.stop_reason) == (f"{NOT_FOUND}\n\n{MISSING_FINANCE}", "error")
 
 
 # Partes que faltan.
@@ -415,7 +386,7 @@ async def test_el_merge_recibe_lo_que_paso_con_el_ticket(approve, it, fact, run)
     assert merge_payload(deps) == {
         "consulta": QUERY,
         "partes": [{"area": "IT", "texto": it}, {"area": "Finance", "texto": CANNOT_CREATE}],
-        "hechos_tickets": [fact],
+        "hechos_tickets": [fact], "areas_cortadas": [],
     }
 
 
@@ -434,6 +405,49 @@ async def test_el_merge_se_entera_de_un_alta_sin_confirmar(run):
     s = await resume(deps, saver, r.thread_id, True)
     assert merge_payload(deps)["hechos_tickets"] == [{"estado": "sin_confirmar"}]
     assert "No pude confirmar si el ticket quedó creado" in s["answer"]
+
+
+async def test_el_merge_sabe_que_areas_se_cortaron(run):
+    """Lo que no contestó un área cortada lo avisa el código; lo que nadie contestó, el merge."""
+    _, deps = await run(
+        router=[routed("HR", "IT", "Finance")], HR=[text("a")], IT=[text("b")], Finance=[text("")],
+        merge=[text("ab")],
+    )
+    assert merge_payload(deps)["areas_cortadas"] == ["Finance"]
+
+
+NOT_MINE = "Eso no es de mi área."
+
+
+@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("merge_fails", [False, True])
+@pytest.mark.parametrize("approve", [True, False])
+async def test_lo_que_paso_con_el_ticket_no_se_pierde_aunque_nadie_conteste_nada(
+    approve, merge_fails, parallel, run
+):
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, parallel=parallel, router=[routed("IT", "Finance")], IT=[create(), text("Listo, eso es todo.")],
+        Finance=[text(NOT_MINE)], merge=[FatalLLMError("x")] if merge_fails else [text("Integrado")],
+    )
+    s = await resume(deps, saver, r.thread_id, approve)
+    facts = [{"estado": "creado", "ticket": TICKET_ID, "motivo": DESC}] if approve else [{"estado": "rechazado"}]
+    payload = merge_payload(deps)
+    assert payload["hechos_tickets"] == facts
+    assert [p["area"] for p in payload["partes"]] == ["IT", "Finance"]  # ninguna rama terminada se descarta
+    assert (TICKET_ID in s["answer"]) == approve
+    if merge_fails:
+        assert "IT:\nListo, eso es todo." in s["answer"] and NOT_MINE in s["answer"]
+
+
+def test_un_ticket_sin_motivo_guardado_no_manda_la_clave_vacia():
+    """Una pausa guardada por una versión anterior no lo tiene."""
+    output = {
+        "domain": "IT", "stop_reason": "respuesta", "created_tickets": [TICKET_ID], "rejected_tickets": 0,
+        "unconfirmed_ticket": False,
+    }
+    for extra in ({}, {"ticket_reasons": {}}):
+        assert graph_module._ticket_facts([output | extra]) == [{"estado": "creado", "ticket": TICKET_ID}]
 
 
 async def test_dos_tickets_dan_dos_hechos(run):

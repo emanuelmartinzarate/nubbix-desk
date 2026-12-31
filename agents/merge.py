@@ -7,7 +7,7 @@ from desk.deps import Deps
 from desk.llm import call_llm
 from desk.prompts import load_prompt
 
-PROMPT_VERSION = "merge_v2"
+PROMPT_VERSION = "merge_v3"
 
 
 class MergeError(Exception):
@@ -15,18 +15,19 @@ class MergeError(Exception):
 
 
 async def merge_parts(
-    query: str, parts: dict[str, str], ticket_facts: list[dict], deps: Deps, budget: Budget
+    query: str, parts: dict[str, str], ticket_facts: list[dict], cut: list[str], deps: Deps, budget: Budget
 ) -> str:
     """Una respuesta con lo que dicen las partes (dominio → texto).
 
     `ticket_facts`: lo que pasó con cada alta, según el estado y no según lo que escribió un modelo.
+    `cut`: las áreas que no llegaron a contestar. De esas avisa el código; de lo que nadie contestó, el merge.
 
     BudgetExceeded y los errores del LLM se propagan: los maneja el grafo.
     """
     # En JSON, ningún texto puede hacerse pasar por otra parte ni por una instrucción.
     content = {
         "consulta": query, "partes": [{"area": d, "texto": t} for d, t in parts.items()],
-        "hechos_tickets": ticket_facts,
+        "hechos_tickets": ticket_facts, "areas_cortadas": cut,
     }
     response = await call_llm(
         deps.llm, budget, deps.settings, model=deps.settings.merge_model,

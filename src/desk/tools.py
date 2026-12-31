@@ -64,8 +64,9 @@ _HOW_TO_ANSWER = (
     "«más de 5» no es «a partir de 5» ni «desde 5», y «antes del 5» no es «hasta el 5». 2) Si preguntan si "
     "pueden, si les corresponde o si llegan a tiempo, compará primero lo que contaron con la regla. Si la regla "
     "lo define, la primera frase es esa conclusión, sí o no, sin «probablemente» y con lo que implica para el "
-    "empleado: que no figure una excepción no la pone en duda. Si no lo define, decí que no está en la documentación, sin suponer un sí "
-    "ni un no."
+    "empleado: que no figure una excepción no la pone en duda. Si no lo define, decí que no está en la "
+    "documentación, sin suponer un sí ni un no. 3) No avises que falta algo que no preguntaron, ni pongas en "
+    "duda lo que ya contestaste."
 )
 
 

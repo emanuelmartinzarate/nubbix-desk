@@ -27,13 +27,12 @@ from langgraph.types import Command, Send, StateSnapshot
 
 from agents.merge import join_parts, merge_parts
 from agents.router import DOMAINS, route
-from agents.specialist import SpecialistState, build_specialist, is_nothing
+from agents.specialist import SpecialistState, build_specialist
 from desk.budget import Budget, BudgetExceeded, Limits
 from desk.decisions import read_decisions, record_decision
 from desk.deps import Deps
 from desk.inputs import validate_input
 from desk.result import (
-    NOT_FOUND,
     UNCONFIRMED_TICKET,
     DeskResult,
     missing_part,
@@ -147,11 +146,10 @@ def _ticket_facts(outputs: list[dict]) -> list[dict]:
     """
     facts = []
     for o in outputs:
-        reasons = o.get("ticket_reasons", {})
-        facts += [
-            {"estado": "creado", "ticket": ticket, "motivo": reasons.get(ticket, "")}
-            for ticket in o["created_tickets"]
-        ]
+        reasons = o.get("ticket_reasons", {})  # falta en una pausa guardada por una versión anterior
+        for ticket in o["created_tickets"]:
+            reason = {"motivo": reasons[ticket]} if reasons.get(ticket) else {}
+            facts.append({"estado": "creado", "ticket": ticket, **reason})
         if o["stop_reason"] == "respuesta":
             facts += [{"estado": "rechazado"}] * o["rejected_tickets"]
         facts += [{"estado": "sin_confirmar"}] * o["unconfirmed_ticket"]
@@ -169,16 +167,14 @@ async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget)
         return answer, reason
 
     stop_reason = cut[0]["stop_reason"] if cut else "respuesta"
-    parts = {domain: text for domain, text in parts.items() if not is_nothing(text)}
-    if not parts:
-        text = NOT_FOUND
-    elif len(parts) == 1:  # no hay nada que integrar: pasa tal cual
+    if len(parts) == 1:  # no hay nada que integrar: pasa tal cual
         [text] = parts.values()
     else:
         try:
             facts = _ticket_facts(outputs)
-            with deps.tracer.span("merge", input={"parts": parts, "tickets": facts}) as span:
-                text = await merge_parts(query, parts, facts, deps, budget)
+            missing = [o["domain"] for o in cut]
+            with deps.tracer.span("merge", input={"parts": parts, "tickets": facts, "cut": missing}) as span:
+                text = await merge_parts(query, parts, facts, missing, deps, budget)
                 span.update(output=text)
         except Exception as e:  # si además hay una rama cortada, manda el motivo del merge
             text, stop_reason = join_parts(parts), _failure_reason("el merge", e)

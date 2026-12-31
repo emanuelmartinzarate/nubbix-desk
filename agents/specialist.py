@@ -31,7 +31,7 @@ PROMPT_VERSIONS = {
     "IT": "specialist_it_v1",
     "Finance": "specialist_finance_v1",
 }
-SHARED_PROMPT_VERSION = "specialist_shared_v2"  # se agrega cuando otras áreas contestan la misma consulta
+SHARED_PROMPT_VERSION = "specialist_shared_v3"  # se agrega cuando otras áreas contestan la misma consulta
 _AREA_NAMES = {"HR": "Recursos Humanos", "IT": "IT", "Finance": "Finanzas"}
 # Un especialista no sabe qué cubren los otros: sin esto toma un tema ajeno como un dato que le falta.
 _AREA_TOPICS = {
@@ -47,8 +47,6 @@ _AREA_TOPICS = {
 }
 # Con «solo por IT» a secas, el modelo descarta el motivo de un ticket cuando el tema es de otra área.
 _AREA_SCOPES = _AREA_NAMES | {"IT": "IT y por los tickets de toda la empresa"}
-# Lo que contesta un especialista al que la ruta sumó de más. El grafo lo saca antes del merge.
-NOTHING_TO_ADD = "Nada para agregar."
 _TICKETS_ARE_MINE = (
     "La excepción son los tickets: crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, "
     "incluso uno de los de arriba. Si el mensaje pide un ticket, lo que afirma (una falla, un reclamo o algo "
@@ -70,11 +68,6 @@ _NO_ONE_DOES_TICKETS = (
 )
 
 logger = logging.getLogger("nubbix.specialist")
-
-
-def is_nothing(answer: str) -> bool:
-    """Si es la frase de `NOTHING_TO_ADD`, con otro formato o sin el punto."""
-    return answer.strip(" \n*«».").casefold() == NOTHING_TO_ADD.strip(".").casefold()
 
 
 class SpecialistState(TypedDict, total=False):
@@ -141,7 +134,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
             else:
                 tickets = _TICKETS_ARE_ITS if "IT" in others else _NO_ONE_DOES_TICKETS
             system += render(
-                shared, others=listed, nothing=NOTHING_TO_ADD, tickets=tickets,
+                shared, others=listed, tickets=tickets,
                 scope=_AREA_SCOPES[state["domain"]], area=_AREA_NAMES[state["domain"]],
             )
         return system
