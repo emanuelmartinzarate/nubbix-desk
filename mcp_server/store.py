@@ -1,16 +1,14 @@
 """Acceso a la base de tickets. Una conexión SQLite por operación y SQL siempre parametrizado."""
 
-import contextlib
-import os
 import secrets
 import sqlite3
 import string
-import threading
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from mcp_server.private import make_private
 from mcp_server.validation import InvalidInput, normalize_email
 
 # La última novedad la carga el equipo que atiende el ticket, fuera de este sistema: acá solo se lee.
@@ -38,23 +36,6 @@ _COLUMNS = (
 _SELECT = f"SELECT {', '.join(_COLUMNS)} FROM tickets"
 _ID_ALPHABET = string.ascii_uppercase + string.digits
 _ID_ATTEMPTS = 5
-_PRIVATE_LOCK = threading.Lock()
-
-
-def _make_private(path: Path) -> None:
-    """Deja la base legible solo por su dueño: tiene emails y reclamos. SQLite copia los permisos a sus auxiliares.
-
-    Si ya existe no se la abre: al cerrarla, POSIX suelta los bloqueos de SQLite de todo el proceso. Por eso
-    tampoco se la crea mientras otro hilo podría estar abriéndola.
-    """
-    with _PRIVATE_LOCK:
-        # Si falta el directorio, el error lo da SQLite.
-        with contextlib.suppress(FileExistsError, FileNotFoundError):
-            os.close(os.open(path, os.O_CREAT | os.O_EXCL, 0o600))
-        for file in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-            with contextlib.suppress(FileNotFoundError):
-                if file.stat().st_mode & 0o077:
-                    file.chmod(0o600)
 
 
 def _new_ticket_id() -> str:
@@ -83,7 +64,7 @@ class TicketStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        _make_private(self.db_path)
+        make_private(self.db_path)
         # No se crean directorios: una ruta mal configurada tiene que fallar.
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute(_SCHEMA)

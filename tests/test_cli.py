@@ -216,6 +216,26 @@ def test_una_base_con_permisos_abiertos_se_cierra(suffix, run, tmp_path):
     assert seen == [0o600]
 
 
+def test_si_no_se_pueden_cambiar_los_permisos_de_la_base_sigue_y_avisa(run, tmp_path, monkeypatch, caplog):
+    run(ASK, **it())
+    (tmp_path / "checkpoints.db").chmod(0o644)
+
+    def denied(*_args, **_kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr("pathlib.Path.chmod", denied)
+    code, out, _, _ = run(ASK, **it())
+    assert (code, out["stop_reason"]) == (0, "pendiente_confirmacion") and "permisos" in caplog.text
+
+
+def test_una_carpeta_en_lugar_de_la_base_de_checkpoints_no_se_toca(run, tmp_path):
+    folder = tmp_path / "checkpoints.db"
+    folder.mkdir()
+    folder.chmod(0o755)
+    code, _, err, _ = run(ASK)
+    assert code == 2 and "CHECKPOINTS_DB" in err and stat.S_IMODE(folder.stat().st_mode) == 0o755
+
+
 # Confirmación.
 
 

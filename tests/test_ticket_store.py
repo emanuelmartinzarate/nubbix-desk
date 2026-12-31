@@ -164,6 +164,30 @@ def test_corrige_los_permisos_de_una_base_que_ya_estaba(store):
     assert store.get("ana@nubbix.com", ticket["ticket_id"]) == ticket
 
 
+def test_una_carpeta_en_lugar_de_la_base_no_se_toca(tmp_path):
+    folder = tmp_path / "tickets.db"
+    folder.mkdir(mode=0o755)
+    folder.chmod(0o755)
+    with pytest.raises(sqlite3.Error):
+        TicketStore(folder).get("ana@nubbix.com", "TICK-A1B2C3")
+    assert _mode(folder) == 0o755
+
+
+def test_si_no_se_pueden_cambiar_los_permisos_sigue_y_avisa_una_vez(store, monkeypatch, caplog):
+    """La base es de otro usuario, o el disco no los admite."""
+    ticket = store.create("ana@nubbix.com", "IT", DESC, "k1")
+    store.db_path.chmod(0o644)
+
+    def denied(*_args, **_kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr("pathlib.Path.chmod", denied)
+    for _ in range(3):
+        assert store.get("ana@nubbix.com", ticket["ticket_id"]) == ticket
+    [warning] = [r for r in caplog.records if "permisos" in r.getMessage()]
+    assert "ana@" not in warning.getMessage() and DESC not in warning.getMessage()
+
+
 def test_no_crea_directorios_faltantes(tmp_path):
     with pytest.raises(sqlite3.Error):
         TicketStore(tmp_path / "no" / "existe.db").create("ana@nubbix.com", "IT", DESC, "k1")

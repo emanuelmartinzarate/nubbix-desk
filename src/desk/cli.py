@@ -16,14 +16,14 @@ Si algo falla o se corta después de tener un resultado (por ejemplo, un ticket 
 imprime igual el JSON del último. Sin ninguno, no hay JSON.
 
 El estado de cada consulta se guarda en CHECKPOINTS_DB para poder retomarla. Ese archivo contiene consultas y
-emails de empleados: queda siempre con permisos 600 y está en .gitignore. No se borra solo.
+emails de empleados: queda con permisos 600, si se pueden cambiar, y está en .gitignore. No se
+borra solo.
 """
 
 import argparse
 import asyncio
 import contextlib
 import json
-import os
 import re
 import signal
 import sqlite3
@@ -55,6 +55,7 @@ from desk.mcp_client import clean_text
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
 from desk.result import UNCONFIRMED_TICKET, DeskResult, one_line, resume_command
 from desk.tracing import NO_TRACES, Tracer, nodes_to_stderr
+from mcp_server.private import make_private
 from mcp_server.validation import InvalidInput
 
 
@@ -101,13 +102,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 async def _open_checkpointer(path: Path) -> AsyncIterator[AsyncSqliteSaver]:
     async with contextlib.AsyncExitStack() as stack:
         try:
-            # Se crea acá para fijar los permisos; SQLite se los copia a sus archivos auxiliares. Si ya
-            # estaban, se corrigen.
-            os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
-            for file in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-                with contextlib.suppress(FileNotFoundError):
-                    if file.stat().st_mode & 0o077:
-                        file.chmod(0o600)
+            make_private(path)
             saver = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(str(path)))
             await saver.setup()
         except (OSError, sqlite3.Error) as e:
