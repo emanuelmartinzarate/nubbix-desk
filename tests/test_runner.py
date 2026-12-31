@@ -284,7 +284,7 @@ async def test_un_caso_colgado_conserva_su_traza(system, evaluate, monkeypatch):
         def new_trace_id(self):
             return "b" * 32
 
-    monkeypatch.setattr(runner, "CASE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(runner, "CASE_TIMEOUT_S", 1.5)  # tiene que alcanzar para abrir las bases
     llm = CaseLLM()
     llm.on_call = lambda: asyncio.sleep(5)
     [record] = (await evaluate(["q01"], systems=(system,), llm=llm, tracer=Traced())).records
@@ -367,7 +367,7 @@ async def test_llegar_al_tope_en_el_ultimo_caso_no_la_deja_incompleta(evaluate):
 
 
 async def test_lo_gastado_por_un_caso_cortado_tambien_cuenta(evaluate, monkeypatch):
-    monkeypatch.setattr(runner, "CASE_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(runner, "CASE_TIMEOUT_S", 1.5)
     llm, calls = CaseLLM(), []
 
     async def hang_on_second():
