@@ -139,6 +139,8 @@ class _SdkLog(logging.Handler):
 class Tracer:
     """Sin `client` es un no-op: las consultas funcionan igual y `trace_id` es None."""
 
+    _scored = False  # si hay notas para mandar
+
     def __init__(self, client: Any | None = None, mask: Mask | None = None, host: str = ""):
         self._client = client
         self._mask = mask or Mask()
@@ -198,6 +200,16 @@ class Tracer:
                     # Sin la excepción: el SDK la guardaría con su traceback, sin pasar por `Mask`.
                     manager.__exit__(None, None, None)
 
+    def score(self, trace_id: str | None, name: str, value: bool) -> None:
+        """Le pone una nota de sí o no a una traza ya terminada. La usan las evals."""
+        if self._client is None or trace_id is None:
+            return
+        try:
+            self._client.create_score(trace_id=trace_id, name=name, value=value, data_type="BOOLEAN")
+            self._scored = True
+        except Exception as e:
+            logger.debug("no se pudo cargar una nota: %s", type(e).__name__)
+
     @contextlib.contextmanager
     def query(
         self, name: str, *, trace_id: str | None, thread_id: str, user_email: str, architecture: str,
@@ -219,6 +231,8 @@ class Tracer:
         def send():
             with contextlib.suppress(Exception):  # en un hilo, imprimiría su traceback
                 self._provider.force_flush()
+                if self._scored:  # las notas van por otra cola
+                    self._client.flush()
 
         # El tope lo pone el join: `force_flush` del SDK no respeta el suyo.
         sender = threading.Thread(target=send, daemon=True)

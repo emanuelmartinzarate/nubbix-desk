@@ -462,3 +462,27 @@ def test_verbose_escribe_una_linea_json_por_nodo(settings, deps_with, monkeypatc
     }
     assert "@" not in err
     assert ask()[1] == ""
+
+
+# Notas de las evals.
+
+
+def test_las_notas_salen_con_el_flush(settings, monkeypatch):
+    received = []
+    recorder = Recorder(settings)
+    monkeypatch.setattr(recorder.tracer._client, "create_score", lambda **score: received.append(score))
+    flushed = []
+    monkeypatch.setattr(recorder.tracer._client, "flush", lambda: flushed.append(True))
+    recorder.tracer.flush()
+    assert not flushed
+    recorder.tracer.score("a" * 32, "exito", False)
+    recorder.tracer.score(None, "exito", True)  # una consulta sin traza no tiene dónde
+    recorder.tracer.flush()
+    assert flushed and received == [
+        {"trace_id": "a" * 32, "name": "exito", "value": False, "data_type": "BOOLEAN"}
+    ]
+
+
+def test_una_nota_que_falla_o_sin_claves_no_molesta(recorder):
+    NO_TRACES.score("a" * 32, "exito", True)
+    Tracer(BrokenClient(recorder.tracer._client)).score("a" * 32, "exito", True)
