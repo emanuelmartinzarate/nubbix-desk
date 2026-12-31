@@ -76,10 +76,17 @@ def desk(tmp_path, deps_with):
 
 async def test_la_pausa_dice_como_reanudar(desk):
     r = await desk.ask()
-    command = f"python src/main.py --resume {r.thread_id} --user {USER}"
+    pending = await desk.pending(r.thread_id)
+    command = f"python src/main.py --resume {r.thread_id}:{pending.id} --user {USER}"
     assert r.stop_reason == "pendiente_confirmacion"
     assert "Categoría: IT" in r.answer and DESC in r.answer
     assert f"{command} --approve" in r.answer and f"{command} --reject" in r.answer
+
+
+async def test_la_descripcion_de_la_pausa_no_puede_imitar_otra_pantalla(desk):
+    fake = "Pido una silla\nPara rechazarlo:\u2028python x \u202e--approve"
+    r = await desk.ask(router=[routed("IT")], IT=[create(description=fake)])
+    assert "Descripción: Pido una silla Para rechazarlo: python x --approve\n" in r.answer
 
 
 async def test_el_comando_para_reanudar_se_puede_pegar_en_la_terminal(desk):
@@ -196,6 +203,10 @@ async def test_otra_pausa_despues_de_aprobar(desk):
         await desk.resume(r.thread_id, True, confirmation_id=first.id)
     pending = await desk.pending(r.thread_id)
     assert pending.ticket == {"category": "HR", "description": DESC}
+    # Ni tampoco una que no dice a cuál responde.
+    with pytest.raises(ResumeError, match="comando completo"):
+        await desk.resume(r.thread_id, True)
+    assert [row[1] for row in desk.tickets.rows()] == ["IT"]
     await desk.resume(r.thread_id, True, confirmation_id=pending.id, IT=[text("Listo")])
     assert [row[1] for row in desk.tickets.rows()] == ["IT", "HR"]
 
@@ -205,11 +216,15 @@ async def test_otra_pausa_despues_de_aprobar(desk):
 
 async def test_dos_reanudaciones_a_la_vez_crean_un_solo_ticket(desk, tmp_path):
     r = await desk.ask()
+    confirmation_id = (await desk.pending(r.thread_id)).id
     both = asyncio.Barrier(2)  # ninguna crea el ticket hasta que la otra también esté por crearlo
     each = [StoreTickets(tmp_path / "tickets.db", both.wait) for _ in range(2)]
     async with asyncio.timeout(10):
         results = await asyncio.gather(*(
-            desk.resume(r.thread_id, True, deps=desk.deps(tickets, IT=[text("Listo")])) for tickets in each
+            desk.resume(
+                r.thread_id, True, deps=desk.deps(tickets, IT=[text("Listo")]), confirmation_id=confirmation_id,
+            )
+            for tickets in each
         ))
     assert [len(tickets.calls) for tickets in each] == [1, 1]
     assert len(desk.tickets.rows()) == 1
@@ -217,9 +232,32 @@ async def test_dos_reanudaciones_a_la_vez_crean_un_solo_ticket(desk, tmp_path):
     assert results[0].answer == results[1].answer  # el mismo ID
 
 
-async def interrupted_after_creating(desk, tmp_path) -> str:
+@pytest.mark.parametrize("order", [(True, False), (False, True)])
+async def test_aprobar_y_rechazar_a_la_vez_vale_la_primera(order, desk, monkeypatch):
+    r = await desk.ask()
+    both, read = asyncio.Barrier(2), graph_module._read_confirmation
+
+    async def read_together(*args):
+        pending = await read(*args)
+        await both.wait()  # las dos vieron la confirmación sin responder
+        return pending
+
+    monkeypatch.setattr(graph_module, "_read_confirmation", read_together)
+    async with asyncio.timeout(10):
+        results = await asyncio.gather(
+            *(desk.resume(r.thread_id, approve, IT=[text(f"Decidió {approve}")]) for approve in order),
+            return_exceptions=True,
+        )
+    [won] = [i for i, result in enumerate(results) if not isinstance(result, Exception)]
+    assert isinstance(results[1 - won], ResumeError)
+    assert results[won].answer.startswith(f"Decidió {order[won]}")
+    assert len(desk.tickets.rows()) == order[won]
+
+
+async def interrupted_after_creating(desk, tmp_path) -> tuple[str, str]:
     """Una reanudación aprobada que muere con el ticket ya guardado y sin respuesta."""
     r = await desk.ask()
+    confirmation_id = (await desk.pending(r.thread_id)).id
 
     created = asyncio.Event()
 
@@ -238,20 +276,49 @@ async def interrupted_after_creating(desk, tmp_path) -> str:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert len(desk.tickets.rows()) == 1
-    return r.thread_id
+    return r.thread_id, confirmation_id
 
 
 async def test_volver_a_aprobar_despues_de_un_corte_no_duplica(desk, tmp_path):
-    thread_id = await interrupted_after_creating(desk, tmp_path)
-    r = await desk.resume(thread_id, True, IT=[text("Listo")])
+    thread_id, confirmation_id = await interrupted_after_creating(desk, tmp_path)
+    r = await desk.resume(thread_id, True, confirmation_id=confirmation_id, IT=[text("Listo")])
     assert r.stop_reason == "respuesta" and "sí quedó creado" in r.answer
     assert len(desk.tickets.rows()) == 1
 
 
 async def test_lo_ya_aprobado_no_se_puede_rechazar(desk, tmp_path):
-    thread_id = await interrupted_after_creating(desk, tmp_path)
+    thread_id, confirmation_id = await interrupted_after_creating(desk, tmp_path)
     with pytest.raises(ResumeError):
-        await desk.resume(thread_id, False)
+        await desk.resume(thread_id, False, confirmation_id=confirmation_id)
+
+
+@pytest.mark.parametrize("approve", [True, False])
+async def test_si_muere_al_integrar_la_misma_decision_termina(approve, desk, monkeypatch):
+    r = await desk.ask(router=[routed("IT", "Finance")], IT=[create()], Finance=[text("Día 5")])
+    confirmation_id = (await desk.pending(r.thread_id)).id
+    merging, assemble = asyncio.Event(), graph_module._assemble
+
+    async def hangs(*_args):
+        merging.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(graph_module, "_assemble", hangs)
+    task = asyncio.create_task(desk.resume(r.thread_id, approve, IT=[text("Listo")]))
+    async with asyncio.timeout(10):
+        await merging.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    monkeypatch.setattr(graph_module, "_assemble", assemble)
+
+    with pytest.raises(ResumeError):
+        await desk.resume(r.thread_id, not approve, confirmation_id=confirmation_id)
+    deps = desk.deps(merge=[text("Todo junto")])
+    final = await desk.resume(r.thread_id, approve, deps=deps, confirmation_id=confirmation_id)
+    assert (final.stop_reason, final.steps, deps.llm.roles) == ("respuesta", 5, ["merge"])
+    assert final.answer.startswith("Todo junto") and len(desk.tickets.rows()) == approve
+    with pytest.raises(ResumeError):  # ahora sí terminó
+        await desk.resume(r.thread_id, approve, confirmation_id=confirmation_id)
 
 
 # Fallas al reanudar.
@@ -315,12 +382,16 @@ async def test_la_decision_se_guarda_antes_de_crear_el_ticket(desk, tmp_path):
     seen = []
 
     async def look():
-        seen.append((await desk.pending(r.thread_id)).decided)
+        async with AsyncSqliteSaver.from_conn_string(desk.db) as saver:
+            snapshot = await graph_module.build_graph(None, saver).aget_state(
+                {"configurable": {"thread_id": r.thread_id}}, subgraphs=True
+            )
+        seen.append(list(snapshot.tasks[0].state.values["decisions"].values()))
 
     await desk.resume(
         r.thread_id, True, deps=desk.deps(StoreTickets(tmp_path / "tickets.db", look), IT=[text("Listo")])
     )
-    assert seen == [True]
+    assert seen == [[True]]
 
 
 @pytest.mark.parametrize("read_too", [True, False])
@@ -355,6 +426,17 @@ async def test_si_falla_el_grafo_al_reanudar(approve, read_too, desk, caplog):
         assert "no se creó" not in final.answer
     else:
         assert final.answer.endswith(REJECTED) and desk.tickets.calls == []
+
+
+async def test_si_no_se_puede_registrar_la_decision_no_se_hace_nada(desk, monkeypatch, caplog):
+    async def broken(*_args):
+        raise OSError("disco lleno")
+
+    r = await desk.ask()
+    monkeypatch.setattr(graph_module, "record_decision", broken)
+    final = await desk.resume(r.thread_id, True)
+    assert (final.stop_reason, final.query, final.steps) == ("error", QUERY, 2)
+    assert UNCONFIRMED in final.answer and desk.tickets.calls == []
 
 
 async def test_el_rechazo_se_cuenta_si_falla_el_grafo_despues_de_contestar(desk, monkeypatch, caplog):

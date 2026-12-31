@@ -1,11 +1,14 @@
 """CLI: códigos de salida, stdout limpio, confirmación en la terminal y Ctrl+C."""
 
+import asyncio
 import contextlib
 import dataclasses
 import io
 import json
 import os
 import pty
+import select
+import shlex
 import signal
 import sqlite3
 import stat
@@ -22,7 +25,8 @@ from desk.config import ConfigError
 from desk.llm import FatalLLMError
 from desk.mcp_client import ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
-from fakes import DESC, USER, RoleLLM, create, routed, text, tool
+from desk.result import UNCONFIRMED_TICKET
+from fakes import DESC, TICKET, USER, RoleLLM, create, routed, text, tool
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "src" / "main.py"
@@ -40,7 +44,7 @@ def run(monkeypatch, settings, deps_with, tmp_path, capsys):
     """Corre `main` con dependencias falsas. Devuelve código, JSON (o None), stderr y dependencias."""
     settings = dataclasses.replace(settings, checkpoints_db=tmp_path / "checkpoints.db")
 
-    def go(argv, *, typed=None, open_error=None, **scripts):
+    def go(argv, *, typed=None, open_error=None, close_error=None, **scripts):
         deps = deps_with([])
         deps.llm = RoleLLM(**scripts)
         deps.opened = 0
@@ -51,6 +55,8 @@ def run(monkeypatch, settings, deps_with, tmp_path, capsys):
             if open_error:
                 raise open_error
             yield deps
+            if close_error:
+                raise close_error
 
         monkeypatch.setattr(cli, "load_settings", lambda: settings)
         monkeypatch.setattr(cli, "open_deps", fake_open_deps)
@@ -62,6 +68,12 @@ def run(monkeypatch, settings, deps_with, tmp_path, capsys):
         return code, json.loads(out) if out else None, err, deps
 
     return go
+
+
+def command_in(answer: str, decision: str) -> list[str]:
+    """Los argumentos del comando que imprimió la pausa."""
+    [line] = [line for line in answer.splitlines() if line.endswith(decision)]
+    return shlex.split(line)[2:]
 
 
 def it(*after) -> dict:
@@ -78,8 +90,9 @@ def test_una_consulta_imprime_solo_el_json(run):
 
 
 def test_la_salida_es_utf8_sin_escapar(monkeypatch, capsysbinary):
-    async def fake_run(_args, _settings):
-        return cli.DeskResult("ñ", [], "días \ud800", [], 1, "respuesta", 0.0, None, None)
+    async def fake_run(_args, _settings, progress):
+        progress.result = cli.DeskResult("ñ", [], "días \ud800", [], 1, "respuesta", 0.0, None, None)
+        progress.done = True
 
     monkeypatch.setattr(cli, "_run", fake_run)
     monkeypatch.setattr(cli, "load_settings", lambda: None)
@@ -107,13 +120,28 @@ def test_error_sale_con_1_y_un_corte_con_0(run):
     assert (code, out["stop_reason"]) == (0, "llamada_repetida")
 
 
+def test_el_json_no_lleva_caracteres_que_alteren_la_pantalla(monkeypatch, capsys):
+    answer = "a\u202eb\x9b2J\x7f\u2028c\u200bd \U000e0041 ñ 🌴"
+
+    async def fake_run(_args, _settings, progress):
+        progress.result, progress.done = cli.DeskResult("q", [], answer, [], 1, "respuesta", 0.0, None, None), True
+
+    monkeypatch.setattr(cli, "_run", fake_run)
+    monkeypatch.setattr(cli, "load_settings", lambda: None)
+    cli.main(ASK)
+    out = capsys.readouterr().out
+    assert json.loads(out)["answer"] == answer
+    assert all(c.isprintable() or c == "\n" for c in out) and "ñ 🌴" in out
+
+
 # Uso y configuración.
 
 
 @pytest.mark.parametrize("argv", [
     ["", "--user", USER], ["  ", "--user", USER], ["q" * 2001, "--user", USER], ["q", "--user", "ana"],
     ["--resume", "0" * 32, "--approve", "--user", "ana"], ["--resume", "nada", "--approve", "--user", USER],
-    ["--resume", "", "--approve", "--user", USER],
+    ["--resume", "", "--approve", "--user", USER], ["--resume", "0" * 32 + ":", "--approve", "--user", USER],
+    ["--resume", "0" * 32 + ":nada", "--approve", "--user", USER],
 ])
 def test_una_entrada_invalida_sale_con_2_sin_abrir_nada(argv, run, tmp_path):
     code, out, err, deps = run(argv)
@@ -161,6 +189,25 @@ def test_la_base_de_checkpoints_solo_la_lee_su_dueno(run, tmp_path):
     assert stat.S_IMODE((tmp_path / "checkpoints.db").stat().st_mode) == 0o600
 
 
+@pytest.mark.parametrize("suffix", ["", "-wal"])
+def test_una_base_con_permisos_abiertos_se_cierra(suffix, run, tmp_path):
+    run(ASK, **it())
+    path = tmp_path / f"checkpoints.db{suffix}"
+    path.touch()
+    path.chmod(0o644)
+    seen = []
+    with pytest.MonkeyPatch.context() as patch:
+        real = cli.pending_confirmation
+
+        async def look(*args):
+            seen.append(stat.S_IMODE(path.stat().st_mode))
+            return await real(*args)
+
+        patch.setattr(cli, "pending_confirmation", look)
+        run(["--resume", "0" * 32, "--approve", "--user", USER])
+    assert seen == [0o600]
+
+
 # Confirmación.
 
 
@@ -168,8 +215,9 @@ def test_sin_terminal_queda_pendiente_y_se_retoma_despues(run):
     code, out, err, deps = run(ASK, **it())
     assert (code, out["stop_reason"]) == (0, "pendiente_confirmacion")
     assert "[s/N]" not in err and deps.tickets.calls == []
-    resume = ["--resume", out["thread_id"], "--user", USER, "--approve"]
-    code, out, _, deps = run(resume, IT=[text("Listo")])
+    resume = command_in(out["answer"], "--approve")
+    code, out, err, deps = run(resume, IT=[text("Listo")])
+    assert f"Se aprueba este ticket:\nCategoría: IT\nDescripción: {DESC}\n" in err
     assert (code, out["stop_reason"], len(deps.tickets.calls)) == (0, "respuesta", 1)
     # La segunda vez no hay nada que reanudar, y se sabe sin cargar el resto.
     code, out, err, deps = run(resume)
@@ -178,10 +226,36 @@ def test_sin_terminal_queda_pendiente_y_se_retoma_despues(run):
 
 def test_rechazar_por_comando(run):
     _, out, _, _ = run(ASK, **it())
-    code, out, _, deps = run(
+    # Con el hilo solo alcanza mientras no se haya decidido ningún ticket.
+    code, out, err, deps = run(
         ["--resume", out["thread_id"], "--user", USER, "--reject"], IT=[text("No creé el ticket.")]
     )
+    assert f"Se rechaza este ticket:\nCategoría: IT\nDescripción: {DESC}\n" in err
     assert (code, out["answer"], deps.tickets.calls) == (0, "No creé el ticket.", [])
+
+
+def test_repetir_el_comando_no_aprueba_el_ticket_siguiente(run):
+    _, first, _, _ = run(ASK, **it())
+    resume = command_in(first["answer"], "--approve")
+    _, second, _, deps = run(resume, IT=[create(category="HR")])
+    assert second["stop_reason"] == "pendiente_confirmacion" and len(deps.tickets.calls) == 1
+    for argv in (resume, ["--resume", first["thread_id"], "--approve", "--user", USER]):
+        code, out, err, deps = run(argv)
+        assert (code, out, deps.opened, deps.tickets.calls) == (2, None, 0, [])
+        assert "Se aprueba" not in err
+    assert "comando completo" in err
+    code, _, err, deps = run(command_in(second["answer"], "--approve"), IT=[text("Listo")])
+    assert (code, len(deps.tickets.calls)) == (0, 1) and "Categoría: HR" in err
+
+
+def test_con_el_estado_ilegible_no_se_aprueba_a_ciegas(run, monkeypatch):
+    async def broken(*_args):
+        raise OSError("disco roto")
+
+    monkeypatch.setattr(cli, "pending_confirmation", broken)
+    code, out, _, deps = run(["--resume", "0" * 32, "--approve", "--user", USER])
+    assert (code, out["stop_reason"], deps.opened) == (1, "error", 0)
+    assert UNCONFIRMED_TICKET in out["answer"]
 
 
 @pytest.mark.parametrize("stream", ["stdin", "stderr"])
@@ -224,13 +298,64 @@ def test_si_otra_terminal_la_resuelve_antes_no_se_pierde_lo_hecho(run, monkeypat
     assert (code, out["stop_reason"]) == (0, "pendiente_confirmacion") and str(ResumeError()) in err
 
 
+# Lo ya hecho se informa aunque algo falle después.
+
+
+def test_si_no_se_puede_leer_la_segunda_pausa_se_informa_el_primer_ticket(run, monkeypatch):
+    real, reads = cli.pending_confirmation, 0
+
+    async def second_fails(*args):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise OSError("disco roto")
+        return await real(*args)
+
+    monkeypatch.setattr(cli, "pending_confirmation", second_fails)
+    code, out, err, deps = run(ASK, typed="s\ns\n", **it(create(category="HR")))
+    assert (code, out["stop_reason"], len(deps.tickets.calls)) == (0, "pendiente_confirmacion", 1)
+    assert TICKET["ticket_id"] in out["answer"] and "disco roto" in err
+
+
+@pytest.mark.parametrize("error", [RuntimeError("no cerró"), KeyboardInterrupt()], ids=["error", "ctrl_c"])
+def test_una_falla_al_cerrar_no_pierde_el_resultado(error, run):
+    code, out, err, _ = run(ASK, typed="s\n", close_error=error, **it(text("Listo")))
+    assert (code, out["stop_reason"]) == (0, "respuesta") and TICKET["ticket_id"] in out["answer"]
+    assert "aviso: " in err
+
+
+def test_ctrl_c_con_el_segundo_ticket_en_curso_informa_el_primero(run, monkeypatch):
+    real, calls = cli.resume_query, 0
+
+    async def second_is_cut(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            os.kill(os.getpid(), signal.SIGINT)
+            await asyncio.sleep(10)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "resume_query", second_is_cut)
+    code, out, err, _ = run(ASK, typed="s\ns\n", **it(create(category="HR")))
+    assert (code, out["stop_reason"]) == (130, "pendiente_confirmacion")
+    assert TICKET["ticket_id"] in out["answer"] and UNCONFIRMED_TICKET in err
+
+
+def test_avisa_que_esta_procesando_solo_en_una_terminal(run, monkeypatch):
+    _, _, err, _ = run(ASK, router=[routed()])
+    assert err.count("Procesando…") == 1
+    monkeypatch.setattr(cli, "_is_terminal", lambda _stream: False)
+    _, _, err, _ = run(ASK, router=[routed()])
+    assert "Procesando" not in err
+
+
 # Procesos de verdad.
 
 
 @pytest.fixture
 def env(tmp_path):
     return {
-        "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": str(ROOT / "tests"),
+        "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": f"{ROOT}:{ROOT / 'src'}:{ROOT / 'tests'}",
         "TICKETS_DB": str(tmp_path / "tickets.db"), "CHECKPOINTS_DB": str(tmp_path / "checkpoints.db"),
         "INDEX_DIR": str(tmp_path / "sin-indice"),
     }
@@ -272,7 +397,8 @@ class InTerminal:
     def wait_for(self, expected: str) -> None:
         deadline = time.monotonic() + 30
         while expected not in self.screen:
-            assert time.monotonic() < deadline, self.screen
+            ready, _, _ = select.select([self.fd], [], [], max(0.0, deadline - time.monotonic()))
+            assert ready, f"no apareció {expected!r}: {self.screen}"
             self.screen += os.read(self.fd, 4096).decode("utf-8", "replace")
 
     def type(self, value: str) -> None:
@@ -309,15 +435,18 @@ def terminal(env, tmp_path):
 
 def test_ctrl_c_en_la_pregunta_la_deja_pendiente_y_otro_proceso_la_retoma(terminal, env, tmp_path):
     t = terminal("ticket")
+    t.wait_for("Procesando…")
+    t.type("s\n")  # antes de ver la pregunta: no puede contar como respuesta
     t.wait_for("[s/N]")
+    with pytest.raises(subprocess.TimeoutExpired):
+        t.process.wait(timeout=1)
     t.ctrl_c()
     code, out = t.finish()
     result = json.loads(out)
     assert (code, result["stop_reason"], tickets_in(env)) == (0, "pendiente_confirmacion", 0)
-    assert f"--resume {result['thread_id']}" in t.screen
-    p = spawn(
-        DRIVER, "reanudar", "--resume", result["thread_id"], "--user", USER, "--approve", env=env, cwd=tmp_path,
-    )
+    resume = command_in(result["answer"], "--approve")
+    assert " ".join(resume) in t.screen
+    p = spawn(DRIVER, "reanudar", *resume, env=env, cwd=tmp_path)
     assert (p.returncode, json.loads(p.stdout)["stop_reason"], tickets_in(env)) == (0, "respuesta", 1)
     assert "Traceback" not in p.stderr
 
@@ -329,5 +458,6 @@ def test_ctrl_c_despues_de_aprobar_avisa_que_no_se_sabe(terminal):
     t.wait_for("PENSANDO")
     t.ctrl_c()
     code, out = t.finish()
-    assert (code, out) == (130, "")
+    # El último resultado conocido es la pausa: su comando de aprobación también sirve para completarla.
+    assert (code, json.loads(out)["stop_reason"]) == (130, "pendiente_confirmacion")
     assert "No pude confirmar si el ticket quedó creado" in t.screen

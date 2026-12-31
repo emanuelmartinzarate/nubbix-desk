@@ -19,6 +19,7 @@ from typing import Annotated, Any, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphBubbleUp
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, Send, StateSnapshot
@@ -27,6 +28,7 @@ from agents.merge import join_parts, merge_parts
 from agents.router import DOMAINS, route
 from agents.specialist import SpecialistState, build_specialist
 from desk.budget import Budget, BudgetExceeded, Limits
+from desk.decisions import read_decisions, record_decision
 from desk.deps import Deps
 from desk.inputs import validate_input
 from desk.result import (
@@ -34,6 +36,7 @@ from desk.result import (
     DeskResult,
     missing_part,
     pending_answer,
+    resume_command,
     stop_answer,
     ticket_notes,
 )
@@ -41,17 +44,24 @@ from mcp_server.validation import InvalidInput, normalize_email, validate_email
 
 logger = logging.getLogger("nubbix.graph")
 
-_THREAD_ID = re.compile(r"[0-9a-f]{32}")  # uuid4().hex
+_ID = re.compile(r"[0-9a-f]{32}")  # los de hilo (uuid4().hex) y los de confirmación (los pone LangGraph)
 
 
 class ResumeError(Exception):
-    """No hay nada que reanudar. El texto es siempre el mismo: no revela si el hilo existe ni de quién es."""
+    """No se puede reanudar. Salvo `INCOMPLETE`, el texto no revela si el hilo existe ni de quién es."""
 
-    def __init__(self):
-        super().__init__(
-            "No hay una confirmación pendiente con ese ID para ese empleado. Si ya aprobaste el ticket, "
-            "verificá en #it-help si quedó creado antes de pedirlo de nuevo."
-        )
+    # Solo le llega al dueño de una consulta que sigue abierta.
+    INCOMPLETE = (
+        "En esa consulta ya se decidió un ticket. Para seguir hace falta el comando completo, con --resume "
+        "HILO:CONFIRMACION, tal como salió al pedirte la confirmación."
+    )
+
+    def __init__(
+        self,
+        message: str = "No hay una confirmación pendiente con ese ID para ese empleado, o ya se respondió "
+        "otra cosa. Si aprobaste el ticket, verificá en #it-help si quedó creado antes de pedirlo de nuevo.",
+    ):
+        super().__init__(message)
 
 
 class DeskState(TypedDict, total=False):
@@ -128,11 +138,15 @@ def _tickets(outputs: list[dict]) -> tuple[list[str], bool, bool]:
 
 
 def _ticket_facts(outputs: list[dict]) -> list[dict]:
-    """Lo que pasó con cada alta, para el merge. Sale del estado de las ramas, nunca de sus textos."""
+    """Lo que pasó con cada alta, para el merge. Sale del estado de las ramas, nunca de sus textos.
+
+    El rechazo de una rama cortada no va: lo agrega siempre el código, y contado por los dos saldría repetido.
+    """
     facts = []
     for o in outputs:
         facts += [{"estado": "creado", "ticket": ticket} for ticket in o["created_tickets"]]
-        facts += [{"estado": "rechazado"}] * o["rejected_tickets"]
+        if o["stop_reason"] == "respuesta":
+            facts += [{"estado": "rechazado"}] * o["rejected_tickets"]
         facts += [{"estado": "sin_confirmar"}] * o["unconfirmed_ticket"]
     return facts
 
@@ -259,7 +273,7 @@ async def run_graph(
         """Si aprobó un ticket y no hay uno nuevo a la vista: pudo crearse sin que se guardara el estado."""
         return bool(decision) and len(_tickets(outputs)[0]) == len(_tickets(before)[0])
 
-    ticket = None
+    interrupted = None
     try:
         # "sync" guarda cada paso antes de empezar el siguiente. Por defecto se guarda en paralelo, y un corte
         # podría dejar creado un ticket que según el estado todavía espera respuesta.
@@ -271,7 +285,7 @@ async def run_graph(
             if it_failed and approval_unseen(outputs) and UNCONFIRMED_TICKET not in answer:
                 answer = f"{answer} {UNCONFIRMED_TICKET}"
             return _result(state, outputs, Budget.from_dict(state["budget"]), answer, state["stop_reason"])
-        ticket = state["__interrupt__"][0].value
+        [interrupted] = state["__interrupt__"]
     except Exception as e:
         _failure_reason("el grafo", e)
 
@@ -284,8 +298,9 @@ async def run_graph(
         _failure_reason("la lectura del estado guardado", e)
     budget = _with_branches(state["budget"], outputs, state["parallel"])
     created, unconfirmed, _ = _tickets(outputs)
-    if ticket:
-        answer = pending_answer(ticket, created, unconfirmed, state["thread_id"], state["user_email"])
+    if interrupted:
+        command = resume_command(state["thread_id"], interrupted.id, state["user_email"])
+        answer = pending_answer(interrupted.value, created, unconfirmed, command)
         return _result(state, outputs, budget, answer, "pendiente_confirmacion")
     # Acá no sale el texto de ninguna rama: también faltan contar los rechazos que ya había contado una.
     rejected = decision is False or any(o["rejected_tickets"] for o in outputs)
@@ -310,74 +325,107 @@ async def run_query(
 
 @dataclass(frozen=True)
 class Confirmation:
-    """Un ticket que espera la decisión del empleado."""
+    """Un ticket que espera la decisión del empleado, o una decisión que un corte dejó a medio aplicar."""
 
     id: str  # cambia con cada ticket del mismo hilo
-    ticket: dict  # {"category", "description"}, tal como se van a guardar
-    state: dict  # el de la consulta, con lo que hizo cada rama hasta la pausa
-    decided: bool | None  # lo que ya se había contestado, si un corte dejó la reanudación a medias
-    ticket_done: bool  # y si en ese caso el ticket ya se había resuelto
+    ticket: dict | None  # {"category", "description"}. None: ya se resolvió y falta terminar la consulta
+    state: dict  # el de la consulta, con lo que hizo cada rama hasta ahora
+    decided: bool | None  # lo que ya se contestó a esta confirmación
+    first: bool  # si en este hilo todavía no se decidió ningún ticket
+    in_progress: bool  # si el ticket puede haber quedado a medio crear
+
+    def require(self, confirmation_id: str | None, approve: bool) -> None:
+        """Lanza ResumeError si esa respuesta no corresponde a esta confirmación.
+
+        Sin `confirmation_id` se acepta solo la primera del hilo: después no se sabe a qué ticket responde.
+        """
+        if confirmation_id is None and not self.first:
+            raise ResumeError(ResumeError.INCOMPLETE)
+        if confirmation_id not in (None, self.id) or self.decided not in (None, approve):
+            raise ResumeError
 
 
-def validate_resume(thread_id: str, user_email: str) -> None:
+def validate_resume(thread_id: str, user_email: str, confirmation_id: str | None = None) -> None:
     """Lo que se puede revisar sin abrir nada. Lanza InvalidInput o ResumeError."""
     validate_email(user_email)
-    if not _THREAD_ID.fullmatch(thread_id):
+    if not all(_ID.fullmatch(value) for value in (thread_id, confirmation_id) if value is not None):
         raise ResumeError
 
 
-async def _read_confirmation(graph: CompiledStateGraph, thread_id: str, user_email: str) -> Confirmation:
+async def _read_confirmation(
+    graph: CompiledStateGraph, checkpointer: AsyncSqliteSaver, thread_id: str, user_email: str
+) -> Confirmation:
     validate_resume(thread_id, user_email)
     snapshot = await graph.aget_state({"configurable": {"thread_id": thread_id}}, subgraphs=True)
     state = snapshot.values
-    if not state or normalize_email(state["user_email"]) != normalize_email(user_email):
+    # Sin `next`, la consulta ya terminó.
+    if not snapshot.next or normalize_email(state["user_email"]) != normalize_email(user_email):
         raise ResumeError
-    waiting = [task for task in snapshot.tasks if task.interrupts]
-    if not waiting:
+    state = {**state, "outputs": _outputs_so_far(snapshot)}
+    decisions = await read_decisions(checkpointer, thread_id)
+    # Solo IT crea tickets, y de a uno: hay a lo sumo una pausa por hilo.
+    for task in snapshot.tasks:
+        if task.interrupts:
+            [interrupted] = task.interrupts
+            return Confirmation(
+                id=interrupted.id, ticket=interrupted.value, state=state,
+                decided=decisions.get(interrupted.id), first=not decisions,
+                in_progress=bool({"confirm", "tools"} & set(task.state.next)),
+            )
+    if not decisions:  # se cortó antes de pedir ninguna confirmación
         raise ResumeError
-    # Solo IT crea tickets, y de a uno: hay una sola pausa por hilo.
-    [interrupted], branch = waiting[0].interrupts, waiting[0].state
-    # La rama guarda la decisión antes de crear el ticket: si ya pasó de `confirm`, no se puede cambiar.
-    decided = None if "confirm" in branch.next else list(branch.values["decisions"].values())[-1]
+    last, decided = list(decisions.items())[-1]
     return Confirmation(
-        id=interrupted.id, ticket=interrupted.value, state={**state, "outputs": _outputs_so_far(snapshot)},
-        decided=decided, ticket_done=decided is not None and "tools" not in branch.next,
+        id=last, ticket=None, state=state, decided=decided, first=False, in_progress=False
     )
 
 
 async def pending_confirmation(
-    thread_id: str, user_email: str, checkpointer: BaseCheckpointSaver,
+    thread_id: str, user_email: str, checkpointer: AsyncSqliteSaver
 ) -> Confirmation:
     """El ticket que espera respuesta en ese hilo. Lanza ResumeError si no hay o no es de ese empleado."""
-    return await _read_confirmation(build_graph(None, checkpointer), thread_id, user_email)
+    return await _read_confirmation(build_graph(None, checkpointer), checkpointer, thread_id, user_email)
+
+
+def unreadable_result(thread_id: str, approve: bool, error: Exception) -> DeskResult:
+    """El resultado cuando no se puede leer el estado. Una aprobación anterior pudo haber creado el ticket."""
+    _failure_reason("la lectura del estado guardado", error)
+    return DeskResult(
+        query="", route=None, answer=stop_answer("error", [], unconfirmed_ticket=approve), tools_used=[],
+        steps=0, stop_reason="error", cost_usd=0.0, trace_id=None, thread_id=thread_id,
+    )
 
 
 async def resume_query(
-    thread_id: str, user_email: str, approve: bool, deps: Deps, checkpointer: BaseCheckpointSaver, *,
+    thread_id: str, user_email: str, approve: bool, deps: Deps, checkpointer: AsyncSqliteSaver, *,
     confirmation_id: str | None = None,
 ) -> DeskResult:
     """Retoma una consulta en pausa con la decisión del empleado. Solo un True literal aprueba.
 
-    Lanza ResumeError si no hay nada pendiente en ese hilo para ese empleado. Con `confirmation_id`,
-    también si lo pendiente ya no es el ticket que se le mostró. Si una reanudación murió a mitad de camino,
-    repetir la misma decisión la completa sin duplicar el ticket.
+    Lanza ResumeError si en ese hilo no hay nada pendiente para ese empleado, si `confirmation_id` es de otro
+    ticket (o falta y ya se decidió alguno) o si antes se contestó lo contrario: vale la primera respuesta,
+    aunque lleguen dos a la vez. Si una reanudación murió a mitad de camino, repetir la misma respuesta la
+    completa sin duplicar el ticket, también si murió al integrar las partes.
     """
     approve = approve is True
     graph = build_graph(deps, checkpointer)
     try:
-        pending = await _read_confirmation(graph, thread_id, user_email)
+        pending = await _read_confirmation(graph, checkpointer, thread_id, user_email)
     except (InvalidInput, ResumeError):
         raise
-    except Exception as e:  # no se sabe qué pasó con este hilo: quizás una aprobación anterior llegó a crear
-        _failure_reason("la lectura del estado guardado", e)
-        return DeskResult(
-            query="", route=None, answer=stop_answer("error", [], unconfirmed_ticket=approve), tools_used=[],
-            steps=0, stop_reason="error", cost_usd=0.0, trace_id=None, thread_id=thread_id,
-        )
-    if confirmation_id not in (None, pending.id) or pending.decided not in (None, approve):
+    except Exception as e:
+        return unreadable_result(thread_id, approve, e)
+    pending.require(confirmation_id, approve)
+    state = pending.state
+    try:
+        winner = await record_decision(checkpointer, thread_id, pending.id, approve)
+    except Exception as e:  # sin el registro no se sigue: otro proceso podría estar decidiendo lo contrario
+        _failure_reason("el registro de la decisión", e)
+        budget = _with_branches(state["budget"], state["outputs"], state["parallel"])
+        answer = stop_answer("error", _tickets(state["outputs"])[0], unconfirmed_ticket=approve)
+        return _result(state, state["outputs"], budget, answer, "error")
+    if winner is not approve:
         raise ResumeError
     # Con el id, una respuesta que llega tarde no aprueba otro ticket del mismo hilo.
-    return await run_graph(
-        graph, Command(resume={pending.id: approve}), pending.state,
-        decision=None if pending.ticket_done else approve,
-    )
+    graph_input = Command(resume={pending.id: approve}) if pending.ticket else None
+    return await run_graph(graph, graph_input, state, decision=approve if pending.in_progress else None)

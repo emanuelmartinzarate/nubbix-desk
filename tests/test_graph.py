@@ -424,7 +424,18 @@ async def test_un_rechazo_se_avisa_si_it_se_corta_despues(run):
     r, deps = await three_paused(run, saver, [FatalLLMError("x")])
     s = await resume(deps, saver, r.thread_id, False)
     assert s["answer"] == f"14 días. Día 5\n\nNo pude completar la parte de IT. {REJECTED}"
-    assert merge_payload(deps)["hechos_tickets"] == [{"estado": "rechazado"}]
+    # Lo cuenta el código: si además lo supiera el merge, saldría dos veces.
+    assert merge_payload(deps)["hechos_tickets"] == []
+
+
+async def test_un_rechazo_se_avisa_si_it_se_corta_y_falla_el_merge(run):
+    saver = InMemorySaver()
+    r, deps = await run(
+        saver=saver, router=[routed("HR", "IT", "Finance")], HR=[text("14 días")],
+        IT=[create(), FatalLLMError("x")], Finance=[text("Día 5")], merge=[FatalLLMError("x")],
+    )
+    s = await resume(deps, saver, r.thread_id, False)
+    assert s["answer"].count("no se creó") == 1 and s["answer"].endswith(REJECTED)
 
 
 async def test_un_rechazo_se_avisa_aunque_se_corten_todas(run):

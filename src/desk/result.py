@@ -66,20 +66,25 @@ def missing_part(domain: str) -> str:
     return f"No pude completar la parte de {domain}."
 
 
-def resume_command(thread_id: str, user_email: str) -> str:
-    """El comando que retoma la consulta, al que le falta la decisión. Se puede pegar en una terminal."""
-    return f"python src/main.py --resume {thread_id} --user {shlex.quote(normalize_email(user_email))}"
+def one_line(text: str) -> str:
+    """Sin saltos ni caracteres invisibles: el texto lo escribió un modelo y no puede imitar otra pantalla."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
+def resume_command(thread_id: str, confirmation_id: str, user_email: str) -> str:
+    """El comando que responde a ese ticket, al que le falta la decisión. Se puede pegar en una terminal."""
+    user = shlex.quote(normalize_email(user_email))
+    return f"python src/main.py --resume {thread_id}:{confirmation_id} --user {user}"
 
 
 def pending_answer(
-    ticket: dict, created_tickets: list[str], unconfirmed_ticket: bool, thread_id: str, user_email: str,
+    ticket: dict, created_tickets: list[str], unconfirmed_ticket: bool, command: str
 ) -> str:
-    """Lo que tiene que decidir el empleado, con los argumentos tal como se van a guardar, y cómo hacerlo."""
+    """Lo que tiene que decidir el empleado y cómo hacerlo. `command` es el de `resume_command`."""
     ask = (
         "Necesito tu confirmación para crear este ticket.\n"
-        f"Categoría: {ticket['category']}\nDescripción: {ticket['description']}"
+        f"Categoría: {ticket['category']}\nDescripción: {one_line(ticket['description'])}"
     )
-    command = resume_command(thread_id, user_email)
     how = f"Para crearlo:\n{command} --approve\nPara rechazarlo:\n{command} --reject"
     return "\n\n".join([ask, *ticket_notes(created_tickets, unconfirmed_ticket), how])
 
