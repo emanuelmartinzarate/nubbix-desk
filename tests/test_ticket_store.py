@@ -1,5 +1,6 @@
 """Store de tickets sobre SQLite y validación de entradas."""
 
+import os
 import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
@@ -134,6 +135,33 @@ def test_la_novedad_y_su_fecha_van_juntas(store, old, column):
     store.create("ana@nubbix.com", "IT", DESC, "k1")
     with pytest.raises(sqlite3.IntegrityError):
         _sql(store, f"UPDATE tickets SET {column} = 'x'")
+
+
+def _mode(path):
+    return path.stat().st_mode & 0o777
+
+
+def test_la_base_queda_solo_para_su_duenio(store):
+    """Tiene emails y reclamos."""
+    previous = os.umask(0o022)
+    try:
+        store.create("ana@nubbix.com", "IT", DESC, "k1")
+    finally:
+        os.umask(previous)
+    assert _mode(store.db_path) == 0o600
+
+
+def test_corrige_los_permisos_de_una_base_que_ya_estaba(store):
+    ticket = store.create("ana@nubbix.com", "IT", DESC, "k1")
+    files = [store.db_path, *(store.db_path.with_name(f"tickets.db{end}") for end in ("-wal", "-shm"))]
+    for file in files:
+        file.touch()
+        file.chmod(0o644)
+    seen = []
+    with store._connect():
+        seen = [_mode(file) for file in files if file.exists()]
+    assert set(seen) == {0o600}
+    assert store.get("ana@nubbix.com", ticket["ticket_id"]) == ticket
 
 
 def test_no_crea_directorios_faltantes(tmp_path):
