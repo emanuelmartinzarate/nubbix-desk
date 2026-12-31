@@ -42,10 +42,9 @@ _AREA_TOPICS = {
     ),
 }
 _TICKETS_ARE_MINE = (
-    "Crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema, incluso uno de los de arriba. "
-    "Nunca lo descartes ni lo derives a otra área. Si pide un ticket y contó el problema, llamá a "
-    "create_ticket antes de escribir nada: la confirmación la pide el sistema, no la pidas en el texto. "
-    "Ante un problema técnico sin ese pedido, seguí sugiriendo crear un ticket."
+    "Eso vale para las preguntas, no para los tickets: crear un ticket o consultar uno es siempre tuyo, sea "
+    "cual sea su tema, incluso uno de los de arriba. Si pide uno y da un motivo, empezá por la llamada a "
+    "create_ticket, sin escribir nada antes."
 )
 _TICKETS_ARE_ITS = (
     "Los pedidos de crear o consultar un ticket los atiende IT, aunque el tema sea de {area}, y ya los "

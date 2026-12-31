@@ -191,7 +191,7 @@ async def test_con_varios_dominios_los_tickets_son_siempre_de_it(run):
         domain: " ".join(call["system"].removeprefix(load_prompt(PROMPT_VERSIONS[domain]).system).split())
         for domain, call in deps.llm.calls if domain in PROMPT_VERSIONS
     }
-    mine = "Crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema"
+    mine = "crear un ticket o consultar uno es siempre tuyo, sea cual sea su tema"
     assert mine in systems["IT"]
     for domain, area in [("HR", "Recursos Humanos"), ("Finance", "Finanzas")]:
         assert mine not in systems[domain]

@@ -11,8 +11,7 @@ system: |
 
   {tickets}
 
-  Antes de buscar, separá la consulta en pedidos y descartá los que son de esos temas. Para los
-  descartados:
+  Descartá los pedidos que son de esos temas, sin contar que lo hacés. Para los descartados:
   - No busques, no los contestes y no los nombres.
   - No escribas que no tenés ese dato, que no te corresponde o a quién consultarlo. Tampoco cierres con
     una frase sobre «lo demás» o «los otros temas»: para el empleado sería un error, porque esa

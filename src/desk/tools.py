@@ -76,9 +76,10 @@ _SEARCH_SCOPES = {
 
 _CREATE_TICKET = _tool(
     "create_ticket",
-    "Crea un ticket de soporte a nombre del empleado. Usala solo cuando pide expresamente abrir un "
-    "ticket o registrar un reclamo o pedido; ante una simple consulta, respondé con la documentación. "
-    "El sistema le pide la confirmación al empleado antes de crearlo: no se la pidas vos.",
+    "Crea un ticket a nombre del empleado, para cualquier área de la empresa. Usala apenas pide un ticket o "
+    "registrar un reclamo o pedido y da algún motivo, por corto que sea; ante una consulta o un problema sin "
+    "ese pedido, no la uses. El sistema le pide la confirmación al empleado antes de crearlo: no se la "
+    "pidas vos.",
     category={"enum": list(CATEGORIES), "description": "Área que tiene que atenderlo."},
     description={
         "description": "El problema o pedido en palabras claras, de 10 a 1000 caracteres. Solo lo que contó "
