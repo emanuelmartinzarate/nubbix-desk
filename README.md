@@ -374,11 +374,14 @@ arreglo, sin medir, están en [`docs/iteration-log.md`](docs/iteration-log.md#un
 Cada consulta es una traza: router, especialistas, llamadas al LLM con tokens y costo, herramientas, confirmación y
 merge. Al reanudar un ticket se sigue en la misma.
 
-> **PENDIENTE (antes de entregar):** link al proyecto de Langfuse Cloud e invitación a quien evalúa.
+Se pueden ver de dos maneras, sin crear ninguna cuenta:
 
-> **PENDIENTE (antes de entregar):** capturas de una traza de cruce y de una con ticket aprobado, en `docs/img/`.
+- **En el repo:** [`docs/traces/README.md`](docs/traces/README.md) muestra el árbol de ocho trazas exportadas, con ruta,
+  agentes, herramientas, pasos, tiempos y costo.
+- **En la web de Langfuse:** se levanta en local con un comando y un usuario de demo, como explica
+  [Con trazas](#con-trazas-langfuse). Arranca vacía: muestra las consultas que hagas desde ahí, no estas ocho.
 
-En [`docs/traces/`](docs/traces/) hay ocho, exportadas de la corrida final del grafo:
+Las ocho salen de la corrida final del grafo:
 
 | Tipo | Caso | Archivo |
 |---|---|---|
@@ -393,7 +396,8 @@ En [`docs/traces/`](docs/traces/) hay ocho, exportadas de la corrida final del g
 
 Para leerlas: `observations` está en orden de inicio y `parentObservationId` arma el árbol; la raíz (`consulta`) trae ruta,
 `stop_reason`, pasos y costo en `metadata`. Se exportan con
-`python scripts/export_traces.py --trace-id ID --out docs/traces/`.
+`python scripts/export_traces.py --trace-id ID --out docs/traces/`. Los árboles los arma
+`python scripts/render_traces.py`, que tiene la lista de las ocho.
 
 ## Limitaciones
 
