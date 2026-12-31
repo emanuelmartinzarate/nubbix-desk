@@ -14,7 +14,8 @@ import logging
 import operator
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import Annotated, Any, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -40,6 +41,7 @@ from desk.result import (
     stop_answer,
     ticket_notes,
 )
+from desk.tracing import logged, outcome, result_fields
 from mcp_server.validation import InvalidInput, normalize_email, validate_email
 
 logger = logging.getLogger("nubbix.graph")
@@ -166,7 +168,10 @@ async def _assemble(query: str, outputs: list[dict], deps: Deps, budget: Budget)
         [text] = parts.values()
     else:
         try:
-            text = await merge_parts(query, parts, _ticket_facts(outputs), deps, budget)
+            facts = _ticket_facts(outputs)
+            with deps.tracer.span("merge", input={"parts": parts, "tickets": facts}) as span:
+                text = await merge_parts(query, parts, facts, deps, budget)
+                span.update(output=text)
         except Exception as e:  # si además hay una rama cortada, manda el motivo del merge
             text, stop_reason = join_parts(parts), _failure_reason("el merge", e)
     notes = [missing_part(o["domain"]) for o in cut]
@@ -185,7 +190,9 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
     async def router(state: DeskState) -> dict:
         budget = Budget.from_dict(state["budget"])
         try:
-            domains = await route(state["query"], deps, budget)
+            with deps.tracer.span("router", input=state["query"]) as span:
+                domains = await route(state["query"], deps, budget)
+                span.update(output=domains)
             reason = "" if domains else "fuera_de_alcance"
         except Exception as e:
             domains, reason = None, _failure_reason("el router", e)
@@ -214,14 +221,23 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
     async def branch(request: SpecialistState) -> dict:
         """Corre un especialista. Con `astream`, si algo inesperado falla, queda el último paso completo."""
         state = request
-        try:
-            async for state in specialist.astream(request, stream_mode="values"):
-                pass
-        except GraphBubbleUp:  # la pausa por confirmación funciona lanzando una excepción
-            raise
-        except Exception as e:
-            _failure_reason(f"el especialista de {request['domain']}", e)
-        return {"outputs": [_output(state)]}
+        with deps.tracer.span(f"especialista:{request['domain']}", "agent", input=request["query"]) as span:
+            try:
+                async for state in specialist.astream(request, stream_mode="values"):
+                    pass
+            except GraphBubbleUp:  # la pausa por confirmación funciona lanzando una excepción
+                raise
+            except Exception as e:
+                _failure_reason(f"el especialista de {request['domain']}", e)
+            output = _output(state)
+            span.update(
+                output=output["answer"], **outcome(output["stop_reason"]),
+                metadata={
+                    "stop_reason": output["stop_reason"], "steps": output["steps"],
+                    "cost_usd": round(output["cost_usd"], 8),
+                },
+            )
+        return {"outputs": [output]}
 
     async def merge(state: DeskState) -> dict:
         """Corre cuando terminaron todas las ramas: con una en pausa, no."""
@@ -231,8 +247,9 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
         return {"answer": answer, "stop_reason": stop_reason, "budget": budget.to_dict()}
 
     graph = StateGraph(DeskState)
-    for node in (router, branch, merge):
-        graph.add_node(node.__name__, node)
+    graph.add_node("router", logged(router))
+    graph.add_node("branch", branch)  # sus pasos los registra el especialista
+    graph.add_node("merge", logged(merge))
     graph.add_edge(START, "router")
     graph.add_conditional_edges("router", fan_out, ["branch", END])
     graph.add_edge("branch", "merge")
@@ -309,6 +326,23 @@ async def run_graph(
     return _result(state, outputs, budget, answer, "error")
 
 
+async def _run_traced(
+    name: str, graph: CompiledStateGraph, graph_input: Any, state: dict, deps: Deps, *, trace_input: Any,
+    decision: bool | None = None, **metadata,
+) -> DeskResult:
+    """`run_graph` adentro de la raíz de su traza. La pausa la cierra, y al reanudar se abre otra en la misma."""
+    # Falta si la consulta empezó sin claves de Langfuse: queda en la traza solo lo que siga.
+    trace_id = state.get("trace_id") or deps.tracer.new_trace_id()
+    with deps.tracer.query(
+        name, trace_id=trace_id, thread_id=state["thread_id"], user_email=state["user_email"],
+        architecture="graph", mode="parallel" if state["parallel"] else "sequential", input=trace_input,
+        **metadata,
+    ) as root:
+        result = await run_graph(graph, graph_input, state, decision=decision)
+        root.update(**result_fields(result))
+    return replace(result, trace_id=trace_id)
+
+
 async def run_query(
     query: str, user_email: str, deps: Deps, checkpointer: BaseCheckpointSaver, *, parallel: bool = True,
 ) -> DeskResult:
@@ -317,10 +351,11 @@ async def run_query(
     limits = Limits(settings.max_steps, settings.max_cost_usd, settings.max_seconds)
     request: DeskState = {
         "query": validate_input(query, user_email, settings.max_query_chars), "user_email": user_email,
-        "thread_id": uuid.uuid4().hex, "trace_id": None, "parallel": parallel,
+        "thread_id": uuid.uuid4().hex, "trace_id": deps.tracer.new_trace_id(), "parallel": parallel,
         "budget": Budget(limits).to_dict(),
     }
-    return await run_graph(build_graph(deps, checkpointer), request, request)
+    graph = build_graph(deps, checkpointer)
+    return await _run_traced("consulta", graph, request, request, deps, trace_input=request["query"])
 
 
 @dataclass(frozen=True)
@@ -333,6 +368,7 @@ class Confirmation:
     decided: bool | None  # lo que ya se contestó a esta confirmación
     first: bool  # si en este hilo todavía no se decidió ningún ticket
     in_progress: bool  # si el ticket puede haber quedado a medio crear
+    asked_at: str | None = None  # cuándo quedó en pausa (ISO 8601)
 
     def require(self, confirmation_id: str | None, approve: bool) -> None:
         """Lanza ResumeError si esa respuesta no corresponde a esta confirmación.
@@ -372,6 +408,7 @@ async def _read_confirmation(
                 id=interrupted.id, ticket=interrupted.value, state=state,
                 decided=decisions.get(interrupted.id), first=not decisions,
                 in_progress=bool({"confirm", "tools"} & set(task.state.next)),
+                asked_at=task.state.created_at,
             )
     if not decisions:  # se cortó antes de pedir ninguna confirmación
         raise ResumeError
@@ -429,4 +466,11 @@ async def resume_query(
         raise ResumeError
     # Con el id, una respuesta que llega tarde no aprueba otro ticket del mismo hilo.
     graph_input = Command(resume={pending.id: approve}) if pending.ticket else None
-    return await run_graph(graph, graph_input, state, decision=approve if pending.in_progress else None)
+    waited = {}
+    if pending.asked_at:  # la espera de la persona no es trabajo: queda entre las dos raíces, y dicha acá
+        since = datetime.now(timezone.utc) - datetime.fromisoformat(pending.asked_at)
+        waited = {"human_wait_s": round(since.total_seconds(), 1)}
+    return await _run_traced(
+        "reanudar", graph, graph_input, state, deps, trace_input={"approved": approve},
+        decision=approve if pending.in_progress else None, **waited,
+    )

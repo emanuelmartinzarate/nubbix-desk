@@ -4,7 +4,7 @@ Uso:
     python -m agents.handwritten_agent "consulta" --user ana@nubbix.com
 
 El loop es: llamar al modelo, ejecutar las herramientas que pida, devolverle los resultados y repetir.
-Todos los cortes están en el `while` de `run_handwritten`; el modelo no decide cuándo se lo corta.
+Todos los cortes están en el `while` de `_loop`; el modelo no decide cuándo se lo corta.
 """
 
 import argparse
@@ -26,6 +26,7 @@ from desk.prompts import load_prompt
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
 from desk.result import TICKET_REJECTED, DeskResult, stop_answer
 from desk.tools import SENSITIVE_TOOLS, ToolResult, toolbox_for
+from desk.tracing import Tracer, result_fields
 from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
 from mcp_server.validation import InvalidInput
 
@@ -38,12 +39,35 @@ Confirm = Callable[[dict], Awaitable[bool]]
 
 
 async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Confirm) -> DeskResult:
+    thread_id, trace_id = uuid.uuid4().hex, deps.tracer.new_trace_id()
+    with deps.tracer.query(
+        "consulta", trace_id=trace_id, thread_id=thread_id, user_email=user_email, architecture="handwritten",
+        input=query,
+    ) as root:
+        result = await _loop(query, user_email, deps, confirm, thread_id, trace_id)
+        root.update(**result_fields(result))
+    return result
+
+
+async def _confirmed(ticket: dict, confirm: Confirm, tracer: Tracer) -> bool:
+    """La respuesta del empleado. En la traza, su espera queda separada del trabajo."""
+    with tracer.span("confirmacion", input=ticket) as span:
+        start = time.monotonic()
+        approved = await confirm(ticket)
+        span.update(
+            output={"approved": approved}, metadata={"human_wait_s": round(time.monotonic() - start, 1)}
+        )
+    return approved
+
+
+async def _loop(
+    query: str, user_email: str, deps: Deps, confirm: Confirm, thread_id: str, trace_id: str | None
+) -> DeskResult:
     settings = deps.settings
-    thread_id = uuid.uuid4().hex
     system = load_prompt(PROMPT_VERSION).system
     toolbox = toolbox_for(
         "single", index=deps.index, embedder=deps.embedder, tickets=deps.tickets,
-        user_email=user_email, settings=settings,
+        user_email=user_email, settings=settings, tracer=deps.tracer,
     )
     budget = Budget(Limits(settings.max_steps, settings.max_cost_usd, settings.max_seconds))
     messages: list[dict] = [{"role": "user", "content": query}]
@@ -59,7 +83,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
             budget.check()
             response = await call_llm(
                 deps.llm, budget, settings, model=settings.specialist_model, system=system,
-                messages=messages, tools=toolbox.model_tools(),
+                messages=messages, tools=toolbox.model_tools(), tracer=deps.tracer,
             )
         except BudgetExceeded as e:
             stop_reason = e.reason
@@ -91,7 +115,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
         # Primero se rechaza lo inválido y se pide la confirmación; recién después se ejecuta algo. La
         # espera de la persona queda fuera del presupuesto de tiempo.
         skipped, ticket = review_calls(response.tool_calls, toolbox)
-        if ticket and not await confirm(toolbox.clean_arguments(ticket)):
+        if ticket and not await _confirmed(toolbox.clean_arguments(ticket), confirm, deps.tracer):
             skipped[ticket.id] = ToolResult(TICKET_REJECTED, "ok")
         seen_calls.update(seen_keys(response.tool_calls, skipped))
         results, failed = [], False
@@ -133,7 +157,7 @@ async def run_handwritten(query: str, user_email: str, deps: Deps, confirm: Conf
             stop_reason, created_tickets, unconfirmed_ticket=unconfirmed_ticket
         ),
         tools_used=tools_used, steps=budget.steps, stop_reason=stop_reason,
-        cost_usd=round(budget.cost_usd, 8), trace_id=None, thread_id=thread_id,
+        cost_usd=round(budget.cost_usd, 8), trace_id=trace_id, thread_id=thread_id,
     )
 
 
@@ -147,11 +171,11 @@ async def _ask_in_terminal(ticket: dict) -> bool:
     return sys.stdin.readline().strip().lower() == "s"
 
 
-async def _run_cli(query: str, user_email: str) -> DeskResult:
+async def _run_cli(query: str, user_email: str) -> tuple[DeskResult, Tracer]:
     settings = load_settings()
     query = validate_input(query, user_email, settings.max_query_chars)
     async with open_deps(settings) as deps:
-        return await run_handwritten(query, user_email, deps, _ask_in_terminal)
+        return await run_handwritten(query, user_email, deps, _ask_in_terminal), deps.tracer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -160,14 +184,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--user", required=True, help="email del empleado")
     args = parser.parse_args(argv)
     try:
-        result = asyncio.run(_run_cli(args.query, args.user))
+        result, tracer = asyncio.run(_run_cli(args.query, args.user))
     except (ConfigError, InvalidInput, IndexNotFoundError, IndexMismatchError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     except ToolBackendError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2), flush=True)
+    tracer.flush()  # después del resultado: si Langfuse no responde, no lo demora
     return 1 if result.stop_reason == "error" else 0
 
 

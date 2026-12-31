@@ -31,7 +31,7 @@ async def merge_parts(
     response = await call_llm(
         deps.llm, budget, deps.settings, model=deps.settings.merge_model,
         system=load_prompt(PROMPT_VERSION).system,
-        messages=[{"role": "user", "content": json.dumps(content, ensure_ascii=False)}],
+        messages=[{"role": "user", "content": json.dumps(content, ensure_ascii=False)}], tracer=deps.tracer,
     )
     answer = response.text.strip()
     if response.truncated or not answer:

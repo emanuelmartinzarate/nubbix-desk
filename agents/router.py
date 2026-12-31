@@ -59,7 +59,7 @@ async def route(query: str, deps: Deps, budget: Budget) -> list[str]:
     for _ in range(2):  # el intento y un reintento
         response = await call_llm(
             deps.llm, budget, deps.settings, model=deps.settings.router_model, system=system,
-            messages=messages, json_schema=_SCHEMA,
+            messages=messages, json_schema=_SCHEMA, tracer=deps.tracer,
         )
         try:
             return _parse(response)

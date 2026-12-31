@@ -1,8 +1,8 @@
 """Línea de comandos de Nubbix Desk.
 
 Uso:
-    python src/main.py "consulta" --user ana@nubbix.com [--sequential]
-    python src/main.py --resume HILO:CONFIRMACION --user ana@nubbix.com (--approve | --reject)
+    python src/main.py "consulta" --user ana@nubbix.com [--sequential] [--verbose]
+    python src/main.py --resume HILO:CONFIRMACION --user ana@nubbix.com (--approve | --reject) [--verbose]
 
 El segundo comando sale completo en la respuesta que pide la confirmación. Con el HILO solo alcanza mientras
 no se haya decidido ningún ticket de esa consulta.
@@ -55,6 +55,7 @@ from desk.inputs import validate_input
 from desk.mcp_client import clean_text
 from desk.rag.index_store import IndexMismatchError, IndexNotFoundError
 from desk.result import UNCONFIRMED_TICKET, DeskResult, one_line, resume_command
+from desk.tracing import NO_TRACES, Tracer, nodes_to_stderr
 from mcp_server.validation import InvalidInput
 
 _YES = {"s", "si", "sí"}
@@ -66,6 +67,7 @@ class _Progress:
 
     result: DeskResult | None = None
     done: bool = False  # ya no falta nada más que cerrar
+    tracer: Tracer = NO_TRACES
 
 
 def _say(message: str, end: str = "\n") -> None:
@@ -80,6 +82,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--user", required=True, metavar="EMAIL", help="email del empleado")
     parser.add_argument("--sequential", action="store_true", help="un especialista por vez, sin paralelo")
     parser.add_argument("--resume", metavar="HILO:CONFIRMACION", help="responde a un ticket pendiente")
+    parser.add_argument("--verbose", action="store_true", help="una línea JSON por nodo del grafo, en stderr")
     decision = parser.add_mutually_exclusive_group()
     decision.add_argument("--approve", action="store_true", help="con --resume: crea el ticket")
     decision.add_argument("--reject", action="store_true", help="con --resume: no crea el ticket")
@@ -226,6 +229,7 @@ async def _run(args: argparse.Namespace, settings: Settings, progress: _Progress
                 _say("El ticket ya estaba resuelto: se termina la consulta.")
         _say_working()
         async with open_deps(settings) as deps:
+            progress.tracer = deps.tracer
             if args.resume is None:
                 progress.result = await run_query(
                     args.query, args.user, deps, saver, parallel=not args.sequential
@@ -253,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
     progress, code = _Progress(), 0
     try:
         # Lo que imprima una librería no puede mezclarse con el JSON.
-        with contextlib.redirect_stdout(sys.stderr):
+        verbose = nodes_to_stderr() if args.verbose else contextlib.nullcontext()
+        with contextlib.redirect_stdout(sys.stderr), verbose:
             asyncio.run(_run(args, load_settings(), progress))
     except KeyboardInterrupt:
         if progress.done:
@@ -271,7 +276,10 @@ def main(argv: list[str] | None = None) -> int:
             _say(f"error: {type(e).__name__}: {e}")
             code = 1
     if progress.result:
-        print(_to_json(progress.result))
+        print(_to_json(progress.result), flush=True)
         if code == 0 and progress.result.stop_reason == "error":
             code = 1
+    # Después del resultado: si Langfuse no responde, no lo demora.
+    with contextlib.suppress(KeyboardInterrupt):
+        progress.tracer.flush()
     return code

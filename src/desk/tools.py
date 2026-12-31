@@ -17,6 +17,7 @@ from desk.rag.embeddings import Embedder
 from desk.rag.index_store import Index
 from desk.rag.models import DOMAIN_SOURCES
 from desk.rag.retrieval import retrieve
+from desk.tracing import NO_TRACES, Tracer
 from mcp_server.validation import CATEGORIES, InvalidInput, validate_create
 
 SENSITIVE_TOOLS = frozenset({"create_ticket"})
@@ -117,7 +118,7 @@ def _check_arguments(arguments: dict, schema: dict) -> tuple[dict, str | None]:
 class Toolbox:
     def __init__(
         self, definitions: list[dict], *, sources: frozenset[str], index: Index, embedder: Embedder,
-        tickets: TicketClient, user_email: str, settings: Settings,
+        tickets: TicketClient, user_email: str, settings: Settings, tracer: Tracer = NO_TRACES,
     ):
         self._definitions = {d["name"]: d for d in definitions}
         self._sources = sources
@@ -126,6 +127,7 @@ class Toolbox:
         self._tickets = tickets
         self._user_email = user_email
         self._settings = settings
+        self._tracer = tracer
 
     def model_tools(self) -> list[dict]:
         return copy.deepcopy(list(self._definitions.values()))
@@ -168,6 +170,14 @@ class Toolbox:
     async def execute(
         self, call: ToolCall, *, idempotency_key: str | None = None, approved: bool = False,
     ) -> ToolResult:
+        as_type = "retriever" if call.name == "search_docs" else "tool"
+        with self._tracer.span(call.name, as_type, input=call.arguments) as span:
+            result = await self._execute(call, idempotency_key, approved)
+            level = {"correctable": "WARNING", "fatal": "ERROR"}.get(result.status, "DEFAULT")
+            span.update(output=result.content, level=level, status_message=result.status)
+            return result
+
+    async def _execute(self, call: ToolCall, idempotency_key: str | None, approved: bool) -> ToolResult:
         if rejection := self._check_permission(call):
             return rejection
         # Errores de quien programa el loop, no del modelo: por eso son excepciones.
@@ -214,7 +224,7 @@ class Toolbox:
 
 def toolbox_for(
     role: str, *, index: Index, embedder: Embedder, tickets: TicketClient, user_email: str,
-    settings: Settings,
+    settings: Settings, tracer: Tracer = NO_TRACES,
 ) -> Toolbox:
     """Las herramientas de un especialista (HR, IT, Finance) o del agente único (`single`)."""
     if role not in _SEARCH_SCOPES:
@@ -223,5 +233,5 @@ def toolbox_for(
     return Toolbox(
         [_search_tool(_SEARCH_SCOPES[role]), *_ROLE_TICKET_TOOLS[role]],
         sources=frozenset(sources), index=index, embedder=embedder, tickets=tickets,
-        user_email=user_email, settings=settings,
+        user_email=user_email, settings=settings, tracer=tracer,
     )

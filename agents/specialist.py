@@ -23,6 +23,7 @@ from desk.llm import ToolCall, call_llm
 from desk.prompts import load_prompt, render
 from desk.result import TICKET_REJECTED, stop_answer
 from desk.tools import SENSITIVE_TOOLS, Toolbox, ToolResult, toolbox_for
+from desk.tracing import logged
 from desk.turn import has_repeated_call, review_calls, seen_keys, tool_result_block
 
 PROMPT_VERSIONS = {
@@ -133,7 +134,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
     def toolbox_of(state: SpecialistState) -> Toolbox:
         return toolbox_for(
             state["domain"], index=deps.index, embedder=deps.embedder, tickets=deps.tickets,
-            user_email=state["user_email"], settings=deps.settings,
+            user_email=state["user_email"], settings=deps.settings, tracer=deps.tracer,
         )
 
     async def start(state: SpecialistState) -> dict:
@@ -152,6 +153,7 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
             response = await call_llm(  # controla el presupuesto antes de llamar
                 deps.llm, budget, deps.settings, model=deps.settings.specialist_model,
                 system=system_of(state), messages=state["messages"], tools=toolbox.model_tools(),
+                tracer=deps.tracer,
             )
             # Ni el texto ni las llamadas de una respuesta truncada sirven.
             if response.truncated:
@@ -188,7 +190,10 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         """
         toolbox = toolbox_of(state)
         _, ticket = review_calls(_pending_calls(state), toolbox)
-        approved = interrupt(toolbox.clean_arguments(ticket))
+        proposal = toolbox.clean_arguments(ticket)
+        with deps.tracer.span("confirmacion", input=proposal) as span:
+            approved = interrupt(proposal)
+            span.update(output={"approved": approved is True})
         return {"decisions": {**state["decisions"], ticket.id: approved is True}}
 
     async def tools(state: SpecialistState) -> dict:
@@ -242,8 +247,9 @@ def build_specialist(deps: Deps, checkpointer: BaseCheckpointSaver | None = None
         return END if state.get("stop_reason") else "model"
 
     graph = StateGraph(SpecialistState)
-    for node in (start, model, confirm, tools):
-        graph.add_node(node.__name__, node)
+    graph.add_node("start", start)
+    for node in (model, confirm, tools):
+        graph.add_node(node.__name__, logged(node))
     graph.add_edge(START, "start")
     graph.add_edge("start", "model")
     graph.add_conditional_edges("model", after_model)

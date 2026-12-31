@@ -19,6 +19,7 @@ from desk.llm import FatalLLMError, TransientLLMError
 from desk.mcp_client import TicketClient, ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
 from desk.result import STOP_MESSAGES, stop_answer
+from desk.tracing import NO_TRACES
 from fakes import DESC, SCENARIOS, TICKET, USER, FakeTickets, create, text, tool, turn
 from mcp_server.validation import InvalidInput
 
@@ -374,7 +375,7 @@ async def test_open_deps(offline, settings, index_dir, embedder, tmp_path):
     ready = dataclasses.replace(settings, anthropic_api_key="falsa", index_dir=index_dir,
                   local_embedding_model=embedder.model)
     async with deps_module.open_deps(ready, tickets_db=tmp_path / "t.db") as deps:
-        assert deps.settings == ready and deps.embedder is embedder and deps.tracer is None
+        assert deps.settings == ready and deps.embedder is embedder and deps.tracer is NO_TRACES
     assert FakeTicketClient.opened == [tmp_path / "t.db"]
 
 

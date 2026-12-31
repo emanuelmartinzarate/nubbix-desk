@@ -11,6 +11,7 @@ import anthropic
 from desk.budget import Budget, BudgetExceeded
 from desk.config import Settings
 from desk.pricing import estimate_cost, load_pricing_table
+from desk.tracing import NO_TRACES, Tracer
 
 _BASE_DELAY_S = 1.0
 
@@ -127,14 +128,23 @@ class AnthropicClient:
         )
 
 
+def _usage(model: str, input_tokens: int = 0, output_tokens: int = 0, cost_usd: float = 0.0) -> dict:
+    """Consumo de una generación. Va siempre, también en cero: si falta, Langfuse lo estima por su cuenta."""
+    return {
+        "model": model, "usage_details": {"input": input_tokens, "output": output_tokens},
+        "cost_details": {"total": cost_usd},
+    }
+
+
 async def call_llm(
     client: LLMClient, budget: Budget, settings: Settings, *, model: str, system: str,
     messages: list[dict], tools: list[dict] | None = None, json_schema: dict | None = None,
-    sleep=asyncio.sleep,
+    sleep=asyncio.sleep, tracer: Tracer = NO_TRACES,
 ) -> LLMResponse:
     """Llama al LLM dentro del presupuesto, reintentando los errores transitorios.
 
-    Cobra el tiempo de todos los intentos y esperas; solo una respuesta suma paso y costo.
+    Cobra el tiempo de todos los intentos y esperas; solo una respuesta suma paso y costo. En la traza,
+    cada intento es una generación.
     """
     budget.check()
     spent_s = cost_usd = 0.0
@@ -143,11 +153,22 @@ async def call_llm(
         for attempt in range(settings.api_max_retries + 1):
             start = time.monotonic()
             try:
-                response = await client.complete(
-                    model=model, system=system, messages=messages, tools=tools, json_schema=json_schema,
-                    max_tokens=settings.max_tokens,
-                    timeout_s=min(settings.request_timeout_s, budget.remaining_s - spent_s),
-                )
+                with tracer.span(
+                    "llm", "generation", input=[{"role": "system", "content": system}, *messages],
+                    metadata={"attempt": attempt + 1, "tools": [t["name"] for t in tools or []]},
+                    **_usage(model),
+                ) as generation:
+                    response = await client.complete(
+                        model=model, system=system, messages=messages, tools=tools, json_schema=json_schema,
+                        max_tokens=settings.max_tokens,
+                        timeout_s=min(settings.request_timeout_s, budget.remaining_s - spent_s),
+                    )
+                    generation.update(
+                        output=response.content if response.tool_calls else response.text,
+                        **_usage(response.model, response.input_tokens, response.output_tokens, response.cost_usd),
+                    )
+                    if response.truncated:
+                        generation.update(level="WARNING", status_message="respuesta cortada por largo")
             except TransientLLMError:
                 spent_s += time.monotonic() - start
                 if attempt == settings.api_max_retries:
