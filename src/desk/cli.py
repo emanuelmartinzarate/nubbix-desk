@@ -1,8 +1,10 @@
 """Línea de comandos de Nubbix Desk.
 
 Uso:
-    python src/main.py "consulta" --user ana@nubbix.com [--sequential] [--verbose]
+    python src/main.py "consulta" --user ana@nubbix.com [--continue HILO] [--sequential] [--verbose]
     python src/main.py --resume HILO:CONFIRMACION --user ana@nubbix.com (--approve | --reject) [--verbose]
+
+`--continue` lleva el `thread_id` de una respuesta anterior: la consulta se entiende como parte de esa charla.
 
 El segundo comando sale completo en la respuesta que pide la confirmación. Con el HILO solo alcanza mientras
 no se haya decidido ningún ticket de esa consulta.
@@ -41,11 +43,14 @@ except ImportError:  # Windows
 
 from agents.graph import (
     Confirmation,
+    ContinueError,
     ResumeError,
+    load_conversation,
     pending_confirmation,
     resume_query,
     run_query,
     unreadable_result,
+    validate_continue,
     validate_resume,
 )
 from desk.config import ConfigError, Settings, load_settings
@@ -78,6 +83,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("query", nargs="?", help="la consulta, entre comillas")
     parser.add_argument("--user", required=True, metavar="EMAIL", help="email del empleado")
+    parser.add_argument(
+        "--continue", dest="previous", metavar="HILO", help="sigue la charla de esa respuesta (su thread_id)"
+    )
     parser.add_argument("--sequential", action="store_true", help="un especialista por vez, sin paralelo")
     parser.add_argument("--resume", metavar="HILO:CONFIRMACION", help="responde a un ticket pendiente")
     parser.add_argument("--verbose", action="store_true", help="una línea JSON por nodo del grafo, en stderr")
@@ -91,8 +99,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
             parser.error("falta la consulta, o --resume HILO:CONFIRMACION para retomar una")
         if decided:
             parser.error("--approve y --reject van con --resume")
-    elif args.query is not None or args.sequential:
-        parser.error("--resume no lleva consulta ni --sequential: retoma la original")
+    elif args.query is not None or args.sequential or args.previous is not None:
+        parser.error("--resume no lleva consulta, --continue ni --sequential: retoma la original")
     elif not decided:
         parser.error("--resume necesita --approve o --reject")
     return args
@@ -201,11 +209,16 @@ async def _run(args: argparse.Namespace, settings: Settings, progress: _Progress
     # Lo que está mal escrito se avisa antes de abrir la base, cargar el modelo o llamar al LLM.
     if args.resume is None:
         validate_input(args.query, args.user, settings.max_query_chars)
+        if args.previous is not None:
+            validate_continue(args.previous)
     else:
         thread_id, separator, confirmation_id = args.resume.partition(":")
         confirmation_id = confirmation_id if separator else None
         validate_resume(thread_id, args.user, confirmation_id)
+    conversation = None
     async with _open_checkpointer(settings.checkpoints_db) as saver:
+        if args.previous is not None:
+            conversation = await load_conversation(args.previous, args.user, saver)
         if args.resume is not None:
             try:
                 confirmation = await pending_confirmation(thread_id, args.user, saver)
@@ -225,7 +238,7 @@ async def _run(args: argparse.Namespace, settings: Settings, progress: _Progress
             progress.tracer = deps.tracer
             if args.resume is None:
                 progress.result = await run_query(
-                    args.query, args.user, deps, saver, parallel=not args.sequential
+                    args.query, args.user, deps, saver, parallel=not args.sequential, conversation=conversation,
                 )
             else:
                 progress.result = await _resume(
@@ -259,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _say("\nInterrumpido.")
             code = 130
-    except (ConfigError, InvalidInput, ResumeError, IndexNotFoundError, IndexMismatchError) as e:
+    except (ConfigError, InvalidInput, ContinueError, ResumeError, IndexNotFoundError, IndexMismatchError) as e:
         _say(f"error: {e}")
         code = 2
     except Exception as e:

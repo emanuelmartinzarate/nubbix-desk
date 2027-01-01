@@ -151,6 +151,10 @@ class DeskResult:
     cost_usd: float
     trace_id: str | None
     thread_id: str | None
+    standalone_query: str | None = None  # al continuar una charla, cómo se entendió la consulta
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        fields = asdict(self)
+        if self.standalone_query is None:  # una consulta suelta no lo lleva
+            del fields["standalone_query"]
+        return fields

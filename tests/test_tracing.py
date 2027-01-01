@@ -15,14 +15,14 @@ import pytest
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from agents.graph import pending_confirmation, resume_query, run_query
+from agents.graph import load_conversation, pending_confirmation, resume_query, run_query
 from agents.handwritten_agent import run_handwritten
 from desk import cli
 from desk.budget import Budget, Limits
 from desk.llm import FatalLLMError, TransientLLMError, call_llm
 from desk.mcp_client import ToolBackendError
 from desk.tracing import NO_TRACES, Mask, Tracer, make_tracer
-from fakes import DESC, USER, FakeLLM, FakeTickets, RoleLLM, create, no_sleep, routed, text, tool, turn
+from fakes import DESC, USER, FakeLLM, FakeTickets, RoleLLM, create, no_sleep, rewritten, routed, text, tool, turn
 
 _keys = itertools.count(1)
 OTEL = "langfuse.observation."
@@ -586,3 +586,15 @@ def test_las_notas_salen_con_el_flush(settings, monkeypatch):
 def test_una_nota_que_falla_o_sin_claves_no_molesta(recorder):
     NO_TRACES.score("a" * 32, "exito", True)
     Tracer(BrokenClient(recorder.tracer._client)).score("a" * 32, "exito", True)
+
+
+async def test_una_conversacion_es_una_sola_sesion_con_una_traza_por_turno(desk, recorder):
+    first = await desk.ask(router=[routed("HR")], HR=[text("14 días")])
+    async with AsyncSqliteSaver.from_conn_string(desk.db) as saver:
+        conversation = await load_conversation(first.thread_id, USER, saver)
+        deps = desk.deps(rewrite=[rewritten("¿Cuántas con 6 años?")], router=[routed("HR")], HR=[text("21 días")])
+        second = await run_query("¿Y con 6 años?", USER, deps, saver, conversation=conversation)
+    roots = [s for s in recorder.spans() if s.path == "consulta"]
+    assert [s.trace_id for s in roots] == [first.trace_id, second.trace_id] and first.trace_id != second.trace_id
+    assert {s.raw.attributes["session.id"] for s in roots} == {first.thread_id}
+    assert recorder.one("consulta/rewrite/llm")

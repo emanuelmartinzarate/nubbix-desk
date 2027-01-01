@@ -27,7 +27,7 @@ from desk.mcp_client import ToolBackendError
 from desk.rag.index_store import IndexNotFoundError
 from desk.result import UNCONFIRMED_TICKET
 from cli_driver import CEILING_S, start
-from fakes import DESC, TICKET, USER, RoleLLM, create, routed, text, tool
+from fakes import DESC, TICKET, USER, RoleLLM, create, rewritten, routed, text, tool
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "src" / "main.py"
@@ -111,7 +111,7 @@ def test_la_salida_es_utf8_sin_escapar(monkeypatch, capsysbinary):
 def test_en_secuencia(run, monkeypatch):
     seen = {}
 
-    async def fake_run_query(*_args, parallel):
+    async def fake_run_query(*_args, parallel, **_kwargs):
         seen["parallel"] = parallel
         return cli.DeskResult("q", [], "a", [], 1, "respuesta", 0.0, None, None)
 
@@ -142,6 +142,25 @@ def test_el_json_no_lleva_caracteres_que_alteren_la_pantalla(monkeypatch, capsys
     assert all(c.isprintable() or c == "\n" for c in out) and "ñ 🌴" in out
 
 
+def test_continuar_una_conversacion(run):
+    _, first, _, _ = run(["¿Vacaciones?", "--user", USER], router=[routed("HR")], HR=[text("14 días")])
+    code, out, _, _ = run(
+        ["¿Y con 6 años?", "--user", USER, "--continue", first["thread_id"]],
+        rewrite=[rewritten("¿Cuántas vacaciones con 6 años?")], router=[routed("HR")], HR=[text("21 días")],
+    )
+    assert code == 0
+    assert (out["query"], out["standalone_query"], out["answer"]) == (
+        "¿Y con 6 años?", "¿Cuántas vacaciones con 6 años?", "21 días"
+    )
+
+
+def test_continuar_una_consulta_ajena_sale_con_2_sin_cargar_nada(run):
+    _, first, _, _ = run(["¿Vacaciones?", "--user", USER], router=[routed("HR")], HR=[text("14 días")])
+    code, out, err, deps = run(["¿Y?", "--user", "beto@nubbix.com", "--continue", first["thread_id"]])
+    assert (code, out) == (2, None) and "No hay una consulta tuya" in err
+    assert deps.opened == 0
+
+
 # Uso y configuración.
 
 
@@ -150,6 +169,7 @@ def test_el_json_no_lleva_caracteres_que_alteren_la_pantalla(monkeypatch, capsys
     ["--resume", "0" * 32, "--approve", "--user", "ana"], ["--resume", "nada", "--approve", "--user", USER],
     ["--resume", "", "--approve", "--user", USER], ["--resume", "0" * 32 + ":", "--approve", "--user", USER],
     ["--resume", "0" * 32 + ":nada", "--approve", "--user", USER],
+    ["q", "--continue", "nada", "--user", USER], ["q", "--continue", "", "--user", USER],
 ])
 def test_una_entrada_invalida_sale_con_2_sin_abrir_nada(argv, run, tmp_path):
     code, out, err, deps = run(argv)
@@ -163,7 +183,8 @@ def test_una_entrada_invalida_sale_con_2_sin_abrir_nada(argv, run, tmp_path):
     ["--resume", "0" * 32, "--approve", "--reject", "--user", USER], ["q", "--approve", "--user", USER],
     ["q", "--reject", "--user", USER], ["q", "--resume", "0" * 32, "--approve", "--user", USER],
     ["--resume", "0" * 32, "--approve", "--sequential", "--user", USER],
-    ["--resume", "0" * 32, "--app", "--user", USER],
+    ["--resume", "0" * 32, "--app", "--user", USER], ["--continue", "0" * 32, "--user", USER],
+    ["--resume", "0" * 32, "--approve", "--continue", "0" * 32, "--user", USER],
 ])
 def test_mal_uso_de_los_argumentos_sale_con_2(argv, capsys):
     with pytest.raises(SystemExit) as e:

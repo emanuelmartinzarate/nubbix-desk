@@ -1,7 +1,9 @@
 """Grafo principal: router → especialistas (en paralelo o en secuencia) → merge.
 
-    router → (branch HR | branch IT | branch Finance) → merge
-          ↘ fin, si está fuera de alcance o falló
+    [rewrite →] router → (branch HR | branch IT | branch Finance) → merge
+                     ↘ fin, si está fuera de alcance o falló
+
+`rewrite` corre solo al continuar una conversación.
 
 El modelo solo elige la ruta, responde cada parte y las integra. Los cortes, el presupuesto, las partes
 que faltan y los tickets creados los agrega el código.
@@ -26,6 +28,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, Send, StateSnapshot
 
 from agents.merge import join_parts, merge_parts
+from agents.rewrite import rewrite as rewrite_query
 from agents.router import DOMAINS, route
 from agents.specialist import SpecialistState, build_specialist
 from desk.budget import Budget, BudgetExceeded, Limits
@@ -48,6 +51,7 @@ from mcp_server.validation import InvalidInput, normalize_email, validate_email
 
 logger = logging.getLogger("nubbix.graph")
 
+MAX_TURNS = 3  # los turnos anteriores que se recuerdan: acota el costo de seguir una charla larga
 _ID = re.compile(r"[0-9a-f]{32}")  # los de hilo (uuid4().hex) y los de confirmación (los pone LangGraph)
 
 
@@ -68,10 +72,27 @@ class ResumeError(Exception):
         super().__init__(message)
 
 
+class ContinueError(Exception):
+    """No se puede continuar esa conversación. Salvo `OPEN`, el texto no revela si existe ni de quién es."""
+
+    # Solo le llega al dueño de la consulta.
+    OPEN = (
+        "Esa consulta no terminó. Si espera tu respuesta por un ticket, contestala primero con el comando --resume "
+        "que salió al pedirte la confirmación."
+    )
+
+    def __init__(self, message: str = "No hay una consulta tuya con ese ID para continuar."):
+        super().__init__(message)
+
+
 class DeskState(TypedDict, total=False):
     """Solo tipos simples: es lo que se guarda en el checkpoint y vuelve igual en otro proceso."""
 
-    query: str
+    query: str  # lo que escribió el empleado
+    standalone_query: str  # al continuar una conversación, la consulta completa. Es la que se contesta
+    history: list[dict]  # los turnos anteriores que recibe `rewrite`. Falta en una consulta suelta
+    previous_thread: str  # el hilo del turno anterior
+    conversation_id: str  # el hilo del primer turno
     user_email: str
     thread_id: str
     trace_id: str | None
@@ -103,6 +124,11 @@ def _ticket_in_doubt(state: SpecialistState) -> bool:
     return last["role"] == "assistant" and any(
         state["decisions"].get(block.get("id")) for block in last["content"]
     )
+
+
+def _question(state: dict) -> str:
+    """La consulta que hay que contestar."""
+    return state.get("standalone_query") or state["query"]
 
 
 def _output(state: SpecialistState) -> dict:
@@ -224,11 +250,26 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
     """
     specialist = build_specialist(deps)  # usa el checkpointer de este grafo
 
+    async def rewrite(state: DeskState) -> dict:
+        budget = Budget.from_dict(state["budget"])
+        full, reason = {}, ""
+        try:
+            with deps.tracer.span("rewrite", input=state["query"]) as span:
+                query = await rewrite_query(state["query"], state["history"], deps, budget)
+                span.update(output=query)
+            full = {"standalone_query": query}
+        except Exception as e:
+            reason = _failure_reason("la reescritura de la consulta", e)
+        return {
+            **full, "budget": budget.to_dict(), "stop_reason": reason,
+            "answer": stop_answer(reason, []) if reason else "",
+        }
+
     async def router(state: DeskState) -> dict:
         budget = Budget.from_dict(state["budget"])
         try:
-            with deps.tracer.span("router", input=state["query"]) as span:
-                domains = await route(state["query"], deps, budget)
+            with deps.tracer.span("router", input=_question(state)) as span:
+                domains = await route(_question(state), deps, budget)
                 span.update(output=domains)
             reason = "" if domains else "fuera_de_alcance"
         except Exception as e:
@@ -248,7 +289,7 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
             limits = budget.split(len(domains), parallel=state["parallel"])
         return [
             Send("branch", {
-                "query": state["query"], "domain": domain, "user_email": state["user_email"],
+                "query": _question(state), "domain": domain, "user_email": state["user_email"],
                 "thread_id": state["thread_id"], "budget": Budget(limits).to_dict(),
                 "other_domains": [other for other in domains if other != domain],
             })
@@ -280,14 +321,20 @@ def build_graph(deps: Deps | None, checkpointer: BaseCheckpointSaver) -> Compile
         """Corre cuando terminaron todas las ramas: con una en pausa, no."""
         outputs = _in_order(state["outputs"])
         budget = _with_branches(state["budget"], outputs, state["parallel"])
-        answer, stop_reason = await _assemble(state["query"], outputs, deps, budget)
+        answer, stop_reason = await _assemble(_question(state), outputs, deps, budget)
         return {"answer": answer, "stop_reason": stop_reason, "budget": budget.to_dict()}
 
     graph = StateGraph(DeskState)
+    graph.add_node("rewrite", logged(rewrite))
     graph.add_node("router", logged(router))
     graph.add_node("branch", branch)  # sus pasos los registra el especialista
     graph.add_node("merge", logged(merge))
-    graph.add_edge(START, "router")
+    graph.add_conditional_edges(
+        START, lambda state: "rewrite" if state.get("history") else "router", ["rewrite", "router"]
+    )
+    graph.add_conditional_edges(
+        "rewrite", lambda state: END if state["stop_reason"] else "router", ["router", END]
+    )
     graph.add_conditional_edges("router", fan_out, ["branch", END])
     graph.add_edge("branch", "merge")
     graph.add_edge("merge", END)
@@ -300,6 +347,7 @@ def _result(state: dict, outputs: list[dict], budget: Budget, answer: str, stop_
         tools_used=list(dict.fromkeys(name for o in outputs for name in o["tools_used"])),
         steps=budget.steps, stop_reason=stop_reason, cost_usd=round(budget.cost_usd, 8),
         trace_id=state.get("trace_id"), thread_id=state["thread_id"],
+        standalone_query=state.get("standalone_query"),
     )
 
 
@@ -383,7 +431,7 @@ async def _run_traced(
         if isinstance(graph_input, Command):  # lo guarda, por si vuelve a pausar
             graph_input = replace(graph_input, update={"trace_id": trace_id})
     with deps.tracer.query(
-        name, trace_id=trace_id, thread_id=state["thread_id"], user_email=state["user_email"],
+        name, trace_id=trace_id, thread_id=state.get("conversation_id") or state["thread_id"], user_email=state["user_email"],
         architecture="graph", mode="parallel" if state["parallel"] else "sequential", input=trace_input,
         **metadata,
     ) as root:
@@ -392,10 +440,56 @@ async def _run_traced(
     return replace(result, trace_id=trace_id)
 
 
+@dataclass(frozen=True)
+class Conversation:
+    """Lo que hace falta para seguir una charla."""
+
+    id: str  # el hilo del primer turno
+    previous: str  # el hilo del último
+    turns: list[dict]  # los últimos {"consulta", "respuesta"}, del más viejo al más nuevo
+
+
+def validate_continue(thread_id: str) -> None:
+    """Lo que se puede revisar sin abrir nada. Lanza ContinueError."""
+    if not _ID.fullmatch(thread_id):
+        raise ContinueError
+
+
+async def load_conversation(
+    thread_id: str, user_email: str, checkpointer: BaseCheckpointSaver
+) -> Conversation:
+    """La charla que termina en ese hilo. Lanza InvalidInput, o ContinueError si no existe, es ajena o no terminó.
+
+    Cada turno guarda cuál fue el anterior: no hay una copia aparte de la charla.
+    """
+    validate_email(user_email)
+    validate_continue(thread_id)
+    graph = build_graph(None, checkpointer)
+    turns: list[dict] = []
+    conversation_id, current = thread_id, thread_id
+    while current and len(turns) < MAX_TURNS:
+        snapshot = await graph.aget_state({"configurable": {"thread_id": current}})
+        state = snapshot.values
+        if not state or normalize_email(state["user_email"]) != normalize_email(user_email):
+            raise ContinueError
+        if snapshot.tasks or not state.get("stop_reason"):
+            raise ContinueError(ContinueError.OPEN)
+        if not turns:
+            conversation_id = state.get("conversation_id") or thread_id
+        # La consulta completa: la original puede no entenderse sin un turno que ya quedó afuera.
+        turns.insert(0, {"consulta": _question(state), "respuesta": state["answer"]})
+        current = state.get("previous_thread")
+    return Conversation(id=conversation_id, previous=thread_id, turns=turns)
+
+
 async def run_query(
     query: str, user_email: str, deps: Deps, checkpointer: BaseCheckpointSaver, *, parallel: bool = True,
+    conversation: Conversation | None = None,
 ) -> DeskResult:
-    """Atiende una consulta nueva, en un hilo propio. Lanza InvalidInput antes de llamar al LLM."""
+    """Atiende una consulta nueva, en un hilo propio. Lanza InvalidInput antes de llamar al LLM.
+
+    `conversation`: la de `load_conversation`, leída para este mismo empleado, si la consulta la continúa.
+    """
     settings = deps.settings
     limits = Limits(settings.max_steps, settings.max_cost_usd, settings.max_seconds)
     request: DeskState = {
@@ -403,6 +497,11 @@ async def run_query(
         "thread_id": uuid.uuid4().hex, "trace_id": deps.tracer.new_trace_id(), "parallel": parallel,
         "budget": Budget(limits).to_dict(),
     }
+    if conversation:
+        request |= {
+            "history": conversation.turns, "previous_thread": conversation.previous,
+            "conversation_id": conversation.id,
+        }
     graph = build_graph(deps, checkpointer)
     return await _run_traced("consulta", graph, request, request, deps, trace_input=request["query"])
 

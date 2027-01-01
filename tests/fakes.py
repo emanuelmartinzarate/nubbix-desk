@@ -12,6 +12,7 @@ import json
 from collections.abc import Callable
 
 from agents.merge import PROMPT_VERSION as MERGE_PROMPT
+from agents.rewrite import PROMPT_VERSION as REWRITE_PROMPT
 from agents.router import PROMPT_VERSION as ROUTER_PROMPT
 from agents.specialist import PROMPT_VERSIONS
 from desk.llm import FatalLLMError, LLMResponse, ToolCall
@@ -72,14 +73,14 @@ class FakeLLM:
 
 
 class RoleLLM:
-    """Un guion por rol (`router`, `HR`, `IT`, `Finance`, `merge`), que reconoce por el prompt.
+    """Un guion por rol (`rewrite`, `router`, `HR`, `IT`, `Finance`, `merge`), que reconoce por el prompt.
 
     Las ramas corren a la vez y no hay un orden fijo entre ellas. `delay_s` demora solo a los
     especialistas: a todos lo mismo, o a cada uno lo suyo con un dict.
     """
 
     def __init__(self, *, delay_s: float | dict[str, float] = 0.0, **scripts: list[LLMResponse | Exception]):
-        versions = {"router": ROUTER_PROMPT, "merge": MERGE_PROMPT, **PROMPT_VERSIONS}
+        versions = {"rewrite": REWRITE_PROMPT, "router": ROUTER_PROMPT, "merge": MERGE_PROMPT, **PROMPT_VERSIONS}
         self._roles = {load_prompt(version).system: role for role, version in versions.items()}
         self._scripts = {role: list(script) for role, script in scripts.items()}
         self._delay_s = delay_s
@@ -106,6 +107,11 @@ class RoleLLM:
 def routed(*domains: str, cost_usd: float = 0.0) -> LLMResponse:
     """La salida del router con esos dominios."""
     return text(json.dumps({"domains": domains}), cost_usd=cost_usd)
+
+
+def rewritten(query: str) -> LLMResponse:
+    """La pregunta completa que arma el paso de memoria."""
+    return text(json.dumps({"query": query}))
 
 
 def turn(*responses: LLMResponse) -> LLMResponse:
