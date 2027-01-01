@@ -383,6 +383,24 @@ repetición 1 es peor: Finance ni siquiera menciona la fecha.
 No falla siempre: con el mismo código acertó 4 de 9 veces, contando las corridas de cruces. Las otras trazas y un posible
 arreglo, sin medir, están en [`docs/iteration-log.md`](docs/iteration-log.md#un-caso-que-falla-q33).
 
+**Para reproducirlo en Langfuse.** Es una falla conocida que quedó sin corregir. Con [Langfuse levantado](#con-trazas-langfuse) y
+`OPENAI_API_KEY` para el juez:
+
+```bash
+python evals/runner.py --system graph --type cross_domain --limit 2 --repeat 5   # q32 y q33, unos USD 0,03
+```
+
+La salida marca cada repetición con `ok` o `FALLA`. En Langfuse, las que fallan tienen los scores `routing: True` y
+`exito: False`: la ruta estuvo bien y la respuesta no. En una de q33, compará la salida de `especialista:Finance` con la de
+`merge`. La respuesta correcta une los dos datos: $45.000, que se cobran con el sueldo el último día hábil del mes.
+
+Como no falla siempre, puede hacer falta repetir el comando. Cada corrida deja dos archivos nuevos en `evals/results/`. Sin clave
+de OpenAI se puede hacer la consulta suelta, que deja la traza pero no los scores:
+
+```bash
+python src/main.py "cuanta plata me dan por mes para pagar internet en casa y que dia me la depositan?" --user ana@nubbix.com
+```
+
 ## Trazas
 
 Cada consulta es una traza: router, especialistas, llamadas al LLM con tokens y costo, herramientas, confirmación y
@@ -419,6 +437,8 @@ Para leerlas: `observations` está en orden de inicio y `parentObservationId` ar
 - Las conclusiones de sí o no todavía fallan a veces: q06 abre diciendo que no hay problema cuando sí lo hay.
 - Los límites exactos también: q15 dice «hasta el 25» en lugar de «antes del 25» en 2 de 3.
 - Los cruces que dependen de un dato de la otra área fallan seguido, como q33.
+- A veces da las condiciones sin contestar la pregunta: q32 enumera los requisitos del reintegro, pero no dice que los gastos
+  se reintegran. Pasó en 1 de 3, y es uno de los casos discutibles de [la auditoría](docs/judge-audit.md).
 - A veces agrega algo que no está en el dato: «Quien lo atiende aún no lo tomó o no dejó ningún comentario», en
   [`ticket_estado.json`](docs/examples/ticket_estado.json).
 - El dataset tiene 40 casos: cada uno vale 2,5 puntos en una repetición. El corpus es chico, 18 fragmentos.
