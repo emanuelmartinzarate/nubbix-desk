@@ -39,7 +39,7 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from agents.graph import pending_confirmation, resume_query, run_query
+from agents.graph import Conversation, load_conversation, pending_confirmation, resume_query, run_query
 from agents.handwritten_agent import run_handwritten
 from desk.config import ConfigError, Settings, load_settings
 from desk.deps import Deps
@@ -171,11 +171,28 @@ def make_jobs(cases: list[dict], systems: tuple[str, ...], repeat: int) -> list[
     ]
 
 
+async def _talk(
+    case: dict, deps: Deps, saver: AsyncSqliteSaver, parallel: bool, outcome: _Outcome
+) -> Conversation | None:
+    """Los turnos anteriores de un caso con memoria. Sus pasos y su costo no son los de la consulta que se mide."""
+    conversation = None
+    for query in case["previous"] if case.get("memory") else ():
+        with outcome.measured():
+            result = await run_query(query, EMPLOYEE, deps, saver, parallel=parallel, conversation=conversation)
+        if result.stop_reason not in ("respuesta", "fuera_de_alcance"):
+            raise RuntimeError(f"un turno anterior terminó en {result.stop_reason}")
+        conversation = await load_conversation(result.thread_id, EMPLOYEE, saver)
+    return conversation
+
+
 async def _ask_graph(case: dict, deps: Deps, db: Path, parallel: bool, outcome: _Outcome) -> None:
     async with AsyncSqliteSaver.from_conn_string(str(db)) as saver:
         await saver.setup()
+        conversation = await _talk(case, deps, saver, parallel, outcome)
         with outcome.measured():
-            result = await run_query(case["query"], EMPLOYEE, deps, saver, parallel=parallel)
+            result = await run_query(
+                case["query"], EMPLOYEE, deps, saver, parallel=parallel, conversation=conversation
+            )
             while result.stop_reason == "pendiente_confirmacion":
                 outcome.confirmations += 1
                 approve = case["confirm"] is True  # si nadie pidió un ticket, se rechaza
@@ -293,6 +310,11 @@ async def _evaluate(job: Job, shared: Shared, run: Run) -> dict:
         "checks": checks, "verdict": None, "judge_error": None, "judge_cost_usd": 0.0, "error": outcome.error,
         "trace_id": outcome.trace_id, "thread_id": result.thread_id if result else None,
     }
+    if "memory" in case:
+        record |= {
+            "memory": case["memory"], "previous": case["previous"],
+            "standalone_query": result.standalone_query if result else None,
+        }
     if shared.judge and result:
         # También si falló un control: hace falta para el éxito común y para auditar al juez.
         try:
@@ -436,9 +458,11 @@ def _scrub(text: str, settings: Settings) -> str:
     return clean_text(text)
 
 
-def _write(data: dict, settings: Settings, name: str) -> list[Path]:
+def write_results(
+    data: dict, settings: Settings, name: str, render: Callable[[dict], str] = to_markdown
+) -> list[Path]:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    contents = {".json": json.dumps(data, ensure_ascii=False, indent=2) + "\n", ".md": to_markdown(data)}
+    contents = {".json": json.dumps(data, ensure_ascii=False, indent=2) + "\n", ".md": render(data)}
     paths = []
     for suffix, content in contents.items():
         path = RESULTS_DIR / f"{name}{suffix}"
@@ -517,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "cases": records,
     }
-    paths = _write(data, settings, f"{started:%Y%m%dT%H%M%SZ}_{args.system}_{mode}")
+    paths = write_results(data, settings, f"{started:%Y%m%dT%H%M%SZ}_{args.system}_{mode}")
     with contextlib.suppress(KeyboardInterrupt):
         shared.tracer.flush(timeout_s=_FLUSH_TIMEOUT_S)
     if run.incomplete:
