@@ -79,6 +79,7 @@ local. Arranca vacía y muestra las consultas que se hagan desde ahí. Cómo par
 python evals/runner.py --system both --type cross_domain --limit 1   # prueba corta, menos de USD 0,01
 python evals/runner.py --system both --repeat 3 --concurrency 6      # la corrida publicada: USD 0,28 y unos 5 minutos
 python evals/runner.py --system both --concurrency 1 --no-judge      # latencia
+python evals/conversations.py --repeat 3                             # memoria: USD 0,10 y unos 2 minutos
 python scripts/check_readme.py                                       # los números de este README contra los JSON
 ```
 
@@ -87,7 +88,7 @@ El juez usa `OPENAI_API_KEY`. Con `--no-judge` no hace falta, pero solo corren l
 ## Uso
 
 ```text
-python src/main.py "consulta" --user EMAIL [--sequential] [--verbose]
+python src/main.py "consulta" --user EMAIL [--continue THREAD_ID] [--sequential] [--verbose]
 python src/main.py --resume HILO:CONFIRMACION --user EMAIL (--approve | --reject) [--verbose]
 python -m agents.handwritten_agent "consulta" --user EMAIL
 ```
@@ -97,6 +98,18 @@ python -m agents.handwritten_agent "consulta" --user EMAIL
 
 Las salidas que siguen son reales, recortadas; están completas en [`docs/examples/`](docs/examples/). Se generaron con la
 versión final y Langfuse activo. La redacción puede variar de una corrida a otra.
+
+### Seguir una conversación
+
+Cada respuesta trae su `thread_id`. Con `--continue`, la consulta siguiente se entiende como parte de esa charla:
+
+```bash
+python src/main.py "¿Cuántos días me tocan por el nacimiento de mi hijo?" --user ana@nubbix.com
+python src/main.py "¿y si en vez de eso es adopción?" --user ana@nubbix.com --continue THREAD_ID
+```
+
+La salida suma `standalone_query`, con lo que se entendió: «¿Cuántos días de licencia me corresponden si es por adopción de
+un hijo?». Sin `--continue`, cada consulta empieza de cero.
 
 ### Aprobar un ticket
 
@@ -155,7 +168,8 @@ Mismo comando con `--reject`. El server MCP no recibe ninguna llamada y `tools_u
 | `steps` | Llamadas al LLM que respondieron, sumando router, especialistas y merge |
 | `stop_reason` | `respuesta`, `fuera_de_alcance`, `pendiente_confirmacion`, `max_pasos`, `max_costo`, `max_tiempo`, `llamada_repetida` o `error` |
 | `trace_id` | La traza en Langfuse. Se conserva al reanudar |
-| `thread_id` | La consulta guardada, para retomarla |
+| `thread_id` | La consulta guardada, para retomarla o seguir la charla |
+| `standalone_query` | Solo con `--continue`: la consulta completa, tal como se entendió |
 
 Códigos de salida: 0, consulta procesada, cortada por un límite o en pausa; 1, error; 2, uso o configuración; 130, Ctrl+C.
 
@@ -164,6 +178,7 @@ Códigos de salida: 0, consulta procesada, cortada por un límite o en pausa; 1,
 ```mermaid
 flowchart TD
     Q["consulta + --user"] --> R["router<br/>elige áreas, el código valida"]
+    Q -- "con --continue" --> W["rewrite<br/>completa la pregunta con la charla"] --> R
     R -- "ninguna área, error o corte" --> X["texto fijo"]
     R -- "HR" --> HR["especialista HR"]
     R -- "IT" --> IT["especialista IT"]
@@ -192,7 +207,7 @@ flowchart LR
 
 | Carpeta | Contenido |
 |---|---|
-| `agents/` | Loop a mano, router, especialista, merge y grafo |
+| `agents/` | Loop a mano, memoria, router, especialista, merge y grafo |
 | `src/desk/` | Cliente LLM, presupuesto, herramientas, cliente MCP, trazas, CLI y RAG de M2 |
 | `mcp_server/` | Server de tickets, validación y acceso a SQLite |
 | `ingest/`, `data/corpus/` | Ingesta y los tres documentos |
@@ -287,6 +302,37 @@ Los 5 cruces, 3 repeticiones, concurrencia 1 ([paralelo](evals/results/20261231T
 
 Baja la mediana un 37 % sin costar más. La diferencia de éxito no se le atribuye al paralelo: las ramas reciben lo mismo en
 los dos modos, y son 5 consultas. A cambio, una rama no ve el gasto de las otras; por eso el presupuesto se reparte antes.
+
+### Memoria entre consultas (extra credit)
+
+Con `--continue`, un paso previo al router reescribe la pregunta con los últimos tres turnos y el resto del grafo recibe la
+pregunta completa.
+
+- **Por qué así:** el router y los especialistas no cambian, y una consulta suelta no paga nada. Pasarles la charla a todos
+  costaba más y obligaba a medir todo de nuevo.
+- **Control:** solo la sigue el mismo `--user`; una charla ajena da el mismo error que una que no existe. La reescritura gasta
+  del mismo presupuesto y, si falla, la consulta termina en `error` en vez de contestar otra cosa.
+- **Costo:** una llamada más al LLM. En Langfuse, la charla es una sesión con una traza por turno.
+
+Medido con 10 charlas y 3 repeticiones, mirando solo la última pregunta
+([`20270101T200751Z_conversations`](evals/results/20270101T200751Z_conversations.md)):
+
+| | Con memoria | Sin memoria |
+|---|---|---|
+| Ruta correcta | 26/30 | 14/30 |
+| Éxito, con la ruta | 25/30 | 7/30 |
+| USD de la última consulta | 0,00111 | 0,00045 |
+
+- **«Sin memoria» es un piso:** ocho de las diez preguntas están elegidas para que no se entiendan solas. Cuesta menos porque
+  suele terminar en fuera de alcance.
+- **Las otras dos cambian de tema,** para ver que la charla no se mezcle: 5/6 con memoria y 6/6 sin ella.
+- **De las 5 fallas, 4 son de ruta con la respuesta bien.** En c07 pregunta por un ticket sobre un recibo: la pregunta completa
+  nombra el recibo y el router suma Finance, las 3 veces.
+- Son pocos casos, y los escribió la misma IA que hizo el código; una persona los
+  [revisó](evals/conversations-review.md) antes de correrlos. No se ajustó nada después de ver los resultados.
+
+Las 40 consultas de siempre, una pasada con este código: 38/40 y 40/40 rutas
+([`20270101T200751Z_graph_parallel`](evals/results/20270101T200751Z_graph_parallel.md)). Fallaron q06 y q07.
 
 ## Resultados
 
@@ -443,6 +489,8 @@ Para leerlas: `observations` está en orden de inicio y `parentObservationId` ar
   [`ticket_estado.json`](docs/examples/ticket_estado.json).
 - El dataset tiene 40 casos: cada uno vale 2,5 puntos en una repetición. El corpus es chico, 18 fragmentos.
 
+- La memoria es solo del grafo, llega a tres turnos y hay que pasar el `thread_id` a mano.
+
 **Seguridad y datos**
 - `--user` simula una sesión: no autentica a nadie.
 - A Langfuse llegan el texto de la consulta y el de la respuesta. Se tapan emails y claves, no otros datos personales.
@@ -479,7 +527,7 @@ Van en `.env`. Una variable ya definida en la terminal vale por sobre la del arc
 |---|---|---|
 | `ANTHROPIC_API_KEY` | | Router, especialistas y merge |
 | `OPENAI_API_KEY` | | Solo el juez de las evals |
-| `ROUTER_MODEL`, `SPECIALIST_MODEL`, `MERGE_MODEL` | `claude-haiku-5-5` | Modelo de cada rol. Si falta `MERGE_MODEL`, usa el de los especialistas |
+| `ROUTER_MODEL`, `SPECIALIST_MODEL`, `MERGE_MODEL` | `claude-haiku-5-5` | Modelo de cada rol. El del router también reescribe las preguntas de una charla. Si falta `MERGE_MODEL`, usa el de los especialistas |
 | `JUDGE_MODEL` | `gpt-6-luna` | Juez |
 | `MAX_TOKENS` | 800 | Largo máximo de cada respuesta del modelo |
 | `API_MAX_RETRIES`, `REQUEST_TIMEOUT_S` | 3, 30 | Reintentos y espera por llamada |
@@ -511,3 +559,4 @@ Van en `.env`. Una variable ya definida en la terminal vale por sobre la del arc
 | Configuración y dependencias | [`.env.example`](.env.example), [`requirements.txt`](requirements.txt) |
 | Bonus: confirmación humana, con aprobación y rechazo | [Decisión](#confirmación-humana-bonus), [ejemplos](#aprobar-un-ticket) |
 | Extra credit: paralelo con merge, medido | [Paralelo](#especialistas-en-paralelo-extra-credit) |
+| Extra credit: memoria entre consultas, medida | [Memoria](#memoria-entre-consultas-extra-credit), [`agents/rewrite.py`](agents/rewrite.py) |

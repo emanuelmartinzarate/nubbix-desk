@@ -2,7 +2,7 @@
 
 Qué se cambió entre la primera medición y la final, por qué, y qué pasó con los números. También lo que empeoró.
 
-Todas las corridas usan el mismo dataset de 40 casos, el mismo juez y los mismos límites. **Éxito común** es la medida
+Salvo la de memoria, todas las corridas usan el mismo dataset de 40 casos, el mismo juez y los mismos límites. **Éxito común** es la medida
 para comparar los dos sistemas: no mira la ruta, porque el agente único no rutea.
 
 ## Corridas
@@ -19,6 +19,8 @@ Archivos en [`evals/results/`](../evals/results/), cada uno en `.json` y `.md`.
 | `20261231T051129Z_graph_sequential` | Cruces en secuencia, 3 repeticiones | 5bc266a | 1 | 0,0446 |
 | `20261231T051505Z_both_parallel` | Latencia, 40 casos, sin juez | 5bc266a | 1 | 0,0794 |
 | `20261231T065505Z_both_parallel` | Verificación tras la revisión final, 1 repetición | 1f82447 | 6 | 0,0959 |
+| `20270101T200751Z_conversations` | Memoria: 10 charlas, con y sin, 3 repeticiones | b0045bc | 5 | 0,0955 |
+| `20270101T200751Z_graph_parallel` | Verificación con la memoria ya incorporada, solo el grafo, 1 repetición | b0045bc | 4 | 0,0515 |
 
 Antes de la línea de base hubo un piloto del juez, con un caso por tipo. Sus siete archivos no están en el repo; lo que
 mostró está en [`judge-audit.md`](judge-audit.md).

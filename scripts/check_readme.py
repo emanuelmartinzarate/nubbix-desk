@@ -128,6 +128,22 @@ def expected() -> list[tuple[str, str]]:
              for name in ("graph", "handwritten")]
     found.append((LOG, f"El grafo falló {', '.join(wrong[0])}; el agente único, "
                        f"{', '.join(wrong[1][:-1])} y {wrong[1][-1]}."))
+    talks, after = load("20270101T200751Z_conversations"), load("20270101T200751Z_graph_parallel")
+    variants = [talks["summary"][name] for name in ("con_memoria", "sin_memoria")]
+    changes = [[c["success"] for c in talks["cases"] if c["memory"] is memory and c["id"] in ("c09", "c10")]
+               for memory in (True, False)]
+    wrong = [c for c in talks["cases"] if c["memory"] and not c["success"]]
+    only_route = sum(c["common_success"] for c in wrong)
+    total = after["summary"]["graph"]["total"]
+    found += [
+        (README, row("Ruta correcta", *(ratio(v, "routing") for v in variants))),
+        (README, row("Éxito, con la ruta", *(ratio(v, "success") for v in variants))),
+        (README, row("USD de la última consulta", *(num(v["cost_usd"], 5) for v in variants))),
+        (README, f"{sum(changes[0])}/{len(changes[0])} con memoria y {sum(changes[1])}/{len(changes[1])} sin ella"),
+        (README, f"De las {len(wrong)} fallas, {only_route} son de ruta con la respuesta bien."),
+        (README, f"una pasada con este código: {ratio(total, 'success')} y {ratio(total, 'routing')} rutas"),
+        (README, "Fallaron " + " y ".join(c["id"] for c in after["cases"] if not c["success"])),
+    ]
     for name in sorted(re.findall(r"\| `(\d+T\d+Z_\w+)`", (ROOT / LOG).read_text(encoding="utf-8"))):
         found.append((LOG, row(num(load(name)["spent_usd"], 4)).removeprefix("| ")))
     return found

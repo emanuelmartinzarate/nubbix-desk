@@ -1,0 +1,3998 @@
+{
+  "config": {
+    "commit": "b0045bcabb86ff907d683ec673efbae180a12535",
+    "dirty_tree": false,
+    "started_at": "2027-01-01T20:07:51+00:00",
+    "planned_cases": 60,
+    "repeat": 3,
+    "concurrency": 5,
+    "judge": true,
+    "dataset_sha256": "c7b968eb0896e43fffab62129a447b1d63fba52340f672cf3bcb323d8b5c6621",
+    "max_turns": 3,
+    "rewrite_prompt": "rewrite_v1",
+    "judge_prompt": "judge_v1",
+    "models": {
+      "rewrite y router": "claude-haiku-5-5",
+      "especialistas": "claude-haiku-5-5",
+      "merge": "claude-haiku-5-5",
+      "juez": "gpt-6-luna"
+    }
+  },
+  "complete": true,
+  "incomplete_reason": null,
+  "spent_usd": 0.0954648,
+  "elapsed_s": 107.6,
+  "summary": {
+    "con_memoria": {
+      "cases": 30,
+      "routing": 26,
+      "checks_passed": 26,
+      "success": 25,
+      "steps": 4.166666666666667,
+      "cost_usd": 0.00110807,
+      "latency_s": 3.755533333333333,
+      "unapproved_tickets": 0
+    },
+    "sin_memoria": {
+      "cases": 30,
+      "routing": 14,
+      "checks_passed": 11,
+      "success": 7,
+      "steps": 1.7333333333333334,
+      "cost_usd": 0.00045137,
+      "latency_s": 1.6143,
+      "unapproved_tickets": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "c01",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Corridos.",
+      "answer": "Los 10 días de licencia por matrimonio son **corridos**. La documentación no especifica nada más sobre el cómputo (por ejemplo, si se toman desde una fecha determinada), así que para ese detalle consultalo con el equipo de People (Recursos Humanos).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008358,
+      "latency_s": 3.629,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que son 10 días de licencia por matrimonio.",
+          "Que la documentación no especifica cómo se computan.",
+          "Consultar ese detalle con People (Recursos Humanos)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001717,
+      "error": null,
+      "trace_id": "fac701561abf07dfdc7f4d9004e3e7f1",
+      "thread_id": "035621258ee94aa799189984b7f65353",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Los 10 días de licencia por matrimonio son corridos o hábiles?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c01",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Corridos.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002179,
+      "latency_s": 1.093,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que son corridos."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Que solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Que se puede escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000146,
+      "error": null,
+      "trace_id": "376d861df03d2b67e492168449ae542f",
+      "thread_id": "7d420345fec34ab7944329757cd1dac0",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Que son corridos.»"
+      ]
+    },
+    {
+      "id": "c02",
+      "repetition": 1,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Según el manual de IT y Seguridad, a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o un Dell XPS de gama alta con 32GB de RAM. La renovación de los equipos de cómputo se hace cada 3 años.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0013051,
+      "latency_s": 3.543,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "A cada nuevo integrante se le asigna una MacBook Pro M2/M3 o un Dell XPS de gama alta con 32 GB de RAM."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001577,
+      "error": null,
+      "trace_id": "590985c5898720a40b70dc8936f13e4e",
+      "thread_id": "1afe937a7b8841b3a788d1da9c5722d9",
+      "memory": true,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cada cuánto cambian las computadoras que les asignan a los nuevos integrantes de Nubbix?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c02",
+      "repetition": 1,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002181,
+      "latency_s": 1.187,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "La cambian cada 3 años."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "La respuesta solo resuelve consultas sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Indica escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000145,
+      "error": null,
+      "trace_id": "1f6136a6db7694fdbb5a90e7c5934d31",
+      "thread_id": "8dca940567e149b49e33ebb524e651c0",
+      "memory": false,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «La cambian cada 3 años.»"
+      ]
+    },
+    {
+      "id": "c03",
+      "repetition": 1,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Una compra de USD 2500 supera los USD 2000, así que requiere:\n\n- **Comparativa de al menos 2 presupuestos de proveedores**, y\n- **Aprobación del CFO**.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008161,
+      "latency_s": 3.151,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El umbral de USD 2000 y la denominación en USD del monto consultado."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002225,
+      "error": null,
+      "trace_id": "732e9688172d6432fcc96be03a056067",
+      "thread_id": "0d87b862b4a5492f91947e9cd1c1f3a8",
+      "memory": true,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": "¿Quién aprueba la compra de una licencia de software de USD 2500?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c03",
+      "repetition": 1,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002174,
+      "latency_s": 0.687,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Hacen falta al menos 2 presupuestos.",
+          "Hace falta la aprobación del CFO."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Contactar a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001404,
+      "error": null,
+      "trace_id": "2b1ed77479616cb0dd88a920f5df04da",
+      "thread_id": "bf55b6ad2a044af0898fb2590a928123",
+      "memory": false,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba Finance y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Hacen falta al menos 2 presupuestos.»",
+        "juez: falta «Hace falta la aprobación del CFO.»"
+      ]
+    },
+    {
+      "id": "c04",
+      "repetition": 1,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "Tenés **30 días posteriores a la compra** para cargar la factura del curso en ExpenseHub. Es para el crédito anual de capacitación de USD 500 que otorga People.\n\nAdemás, el curso tiene que estar relacionado con tu función técnica o profesional, porque si no, no se reembolsa. Si el monto supera el crédito anual, el caso sigue el proceso estándar de Compras de Insumos.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0009079,
+      "latency_s": 3.953,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Canal de carga: ExpenseHub.",
+          "Crédito anual de capacitación de USD 500 otorgado por People.",
+          "El curso debe relacionarse con la función técnica o profesional; si no, no se reembolsa.",
+          "Si el monto supera el crédito anual, se aplica el proceso estándar de Compras de Insumos."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001838,
+      "error": null,
+      "trace_id": "818ce4dd29683917e6fcadb99f7dfac7",
+      "thread_id": "1450f110844847f7b3dc7d8463a476cc",
+      "memory": true,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": "¿Cuánto tiempo tengo para cargar en ExpenseHub la factura de un curso que pagué con mi crédito anual de cursos?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c04",
+      "repetition": 1,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "No encontré un plazo general para cargar facturas en la documentación. Lo que sí está definido es lo siguiente:\n\n- **Reintegros de gastos y viáticos:** las rendiciones (con facturas A o B a nombre de Nubbix S.A.) se cargan en ExpenseHub **antes del día 25 de cada mes**. Si las cargás después del 25, se procesan en el ciclo de pagos del mes siguiente.\n- **Reembolsos educativos (curso o certificación):** la factura se carga en ExpenseHub **dentro de los 30 días posteriores a la compra**.\n\nSi tu caso es otro, te sugiero consultarlo con el equipo de Finance.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.000784,
+      "latency_s": 3.184,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Afirma que no hay un plazo general, mientras que la respuesta esperada establece 30 días desde la compra."
+        ],
+        "unsupported": [
+          "Para reintegros de gastos y viáticos, las rendiciones se cargan en ExpenseHub antes del día 25 de cada mes.",
+          "Las facturas deben ser A o B y estar a nombre de Nubbix S.A.",
+          "Si se cargan después del día 25, se procesan en el ciclo de pagos del mes siguiente.",
+          "Para consultas sobre otros casos, sugiere contactar a Finance."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003573,
+      "error": null,
+      "trace_id": "85d679f34c129ccdca97c493b5f29af3",
+      "thread_id": "b47439fe9abd486bb6a81a8802631d0e",
+      "memory": false,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Afirma que no hay un plazo general, mientras que la respuesta esperada establece 30 días desde la compra.»"
+      ]
+    },
+    {
+      "id": "c05",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Con 5 días de ausencia (4 o más días), esto es lo que tenés que hacer:\n\n**Qué presentar:** certificado médico digitalizado, adjuntado en el portal de People dentro de las 48 horas de tu reincorporación.\n\n**A quién avisar:** a tu Manager y a People, antes de las 10 AM del primer día de ausencia, por el canal de Slack #people-avisos.\n\nAdemás, Nubbix no descuenta haberes por licencias médicas debidamente justificadas dentro de esos plazos.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0009228,
+      "latency_s": 3.74,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El requisito de 4 o más días de ausencia.",
+          "Adjuntar el certificado en el portal de People.",
+          "Avisar al Manager y a People antes de las 10 AM del primer día de ausencia.",
+          "Usar el canal de Slack #people-avisos.",
+          "Nubbix no descuenta haberes por licencias médicas justificadas dentro de esos plazos."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000204,
+      "error": null,
+      "trace_id": "c5a58dd63dc3908fcd942d926b58b45f",
+      "thread_id": "8f3b14d1b4f94c31a244ea72779cf0cb",
+      "memory": true,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": "Estoy con gripe y falto 5 días. ¿Qué tengo que presentar y a quién tengo que avisar?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c05",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002174,
+      "latency_s": 0.715,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Debe presentarse un certificado médico digitalizado.",
+          "Debe presentarse dentro de las 48 horas de la reincorporación."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Solo responde consultas de Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Sugiere escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001852,
+      "error": null,
+      "trace_id": "c765d644a905f53afc3799d4527df0f7",
+      "thread_id": "9fe6217b88234d238df29a5f54be51d3",
+      "memory": false,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Debe presentarse un certificado médico digitalizado.»",
+        "juez: falta «Debe presentarse dentro de las 48 horas de la reincorporación.»"
+      ]
+    },
+    {
+      "id": "c06",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Una captura del error.",
+      "answer": "Tu ticket TICK-A1B2C3 es por el mail corporativo, que no podés configurar en la notebook. Está abierto, y la última novedad de IT dice que necesitan una **captura del error** para avanzar. Mandásela a IT (respondiendo al ticket o por #it-help en Slack).",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0012022,
+      "latency_s": 3.708,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket es TICK-A1B2C3.",
+          "El problema es con el mail corporativo y no se puede configurar en la notebook.",
+          "El ticket está abierto.",
+          "La última novedad de IT dice que necesitan la captura.",
+          "Se puede enviar respondiendo al ticket o por #it-help en Slack."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001704,
+      "error": null,
+      "trace_id": "07cd2d09a83b4e087807f5253d7cdd5b",
+      "thread_id": "145cf7e8e86948fb8d4ff5ded1f5358c",
+      "memory": true,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": "¿Qué tengo que mandar a IT para que avance mi ticket TICK-A1B2C3 del mail corporativo?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c06",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [],
+      "expected_answer": "Una captura del error.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002185,
+      "latency_s": 0.761,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Una captura del error."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001579,
+      "error": null,
+      "trace_id": "d8b8852537880098701d9e7cebb0e6cb",
+      "thread_id": "0b3f5439069e4162bd49b309e195ec51",
+      "memory": false,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo (fuera de alcance)",
+        "herramientas: no usó get_ticket_status",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Una captura del error.»"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "Sí, ya podés descargar el recibo de sueldo de octubre en el portal de People. El ticket TICK-7K2M9Q, que se abrió porque el recibo no aparecía, figura cerrado y la última novedad indica que el recibo ya está disponible.\n\nSegún la documentación de Finance, los recibos de sueldo digitales se habilitan para descarga en el portal de People el primer día hábil del mes siguiente. Para el recibo de octubre, eso significa desde el primer día hábil de noviembre.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status",
+        "search_docs"
+      ],
+      "extra_tools": [
+        "search_docs"
+      ],
+      "stop_reason": "respuesta",
+      "steps": 7,
+      "cost_usd": 0.0023353,
+      "latency_s": 6.043,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket TICK-7K2M9Q se abrió porque el recibo no aparecía y figura cerrado.",
+          "La última novedad del ticket indica que el recibo está disponible.",
+          "Según la documentación de Finance, los recibos digitales se habilitan el primer día hábil del mes siguiente.",
+          "El recibo de octubre se puede descargar desde el primer día hábil de noviembre."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002558,
+      "error": null,
+      "trace_id": "cedfb95c437b2233a47b89971d1b35e2",
+      "thread_id": "31733ec27ed749e0986745e56cc8e919",
+      "memory": true,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": "¿Ya puedo descargar el recibo de sueldo de octubre del ticket TICK-7K2M9Q en el portal de People?",
+      "checks_passed": false,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": true,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo IT, Finance"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "I don't have the earlier ticket in this conversation, so I'm not sure which reimbursement or receipt you mean. Could you tell me a bit more about it (for example, whether it's a reintegro, viático, compra or reembolso educativo, and the date)? Then I can check the documentation on when the receipt becomes available.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0004154,
+      "latency_s": 1.913,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Confirma que el recibo ya está disponible.",
+          "Indica que es el recibo de octubre.",
+          "Indica que está disponible en el portal de People."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Afirma que no tiene el ticket anterior en esta conversación.",
+          "Pide que se especifique el tipo de reintegro y la fecha.",
+          "Ofrece consultar la documentación sobre cuándo queda disponible el recibo."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002631,
+      "error": null,
+      "trace_id": "ad01d6ebea0bfd7db9f77f4dfafee982",
+      "thread_id": "5eab89dbebf4474aae8489ac150f2ade",
+      "memory": false,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo Finance",
+        "herramientas: no usó get_ticket_status",
+        "juez: falta «Confirma que el recibo ya está disponible.»",
+        "juez: falta «Indica que es el recibo de octubre.»",
+        "juez: falta «Indica que está disponible en el portal de People.»"
+      ]
+    },
+    {
+      "id": "c08",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Listo, el ticket quedó creado en IT con el ID **TICK-1EQC1V** por el problema de la VPN que rechaza tu usuario desde ayer. Todavía no tiene novedades; IT lo va a revisar.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [
+        "create_ticket"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0012045,
+      "latency_s": 3.652,
+      "confirmations": 1,
+      "approved": 1,
+      "expected_category": "IT",
+      "tickets_created": [
+        {
+          "ticket_id": "TICK-1EQC1V",
+          "employee_email": "ana@nubbix.com",
+          "category": "IT",
+          "description": "Desde ayer la VPN me rechaza el usuario.",
+          "status": "OPEN",
+          "created_at": "2027-01-01T20:08:25+00:00",
+          "idempotency_key": "ba7745c0cfcd4ca48515c42212a1a732:toolu_01HS9riowv6P1iw89QTx2Ysb",
+          "last_update": null,
+          "last_update_at": null
+        }
+      ],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "ID TICK-1EQC1V",
+          "El problema ocurre desde ayer",
+          "El ticket todavía no tiene novedades",
+          "IT lo va a revisar"
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001463,
+      "error": null,
+      "trace_id": "68b90c842660599c8ddca91d0722b8ea",
+      "thread_id": "ba7745c0cfcd4ca48515c42212a1a732",
+      "memory": true,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": "Quiero que me creen un ticket en la mesa de ayuda de IT porque desde ayer la VPN me rechaza el usuario.",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c08",
+      "repetition": 1,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Para crear el ticket necesito saber de qué se trata. ¿Qué pasó o qué necesitás que se resuelva? Contámelo en una frase y lo registro.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0006115,
+      "latency_s": 1.704,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": "IT",
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": false,
+        "stop": true,
+        "db": false,
+        "confirmation": false
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que la VPN rechaza el usuario."
+        ],
+        "contradictions": [
+          "La respuesta indica que el ticket todavía no se puede crear, mientras que lo esperado dice que ya se creó."
+        ],
+        "unsupported": [
+          "Pide explicar el problema en una frase para poder registrarlo."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002293,
+      "error": null,
+      "trace_id": "8d39ca5f749b1603f25d22eb4591e52d",
+      "thread_id": "f2ec9ccd0f18471e9ab91af3c6bbfd2a",
+      "memory": false,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "herramientas: no usó create_ticket",
+        "tickets: esperaba uno de IT; creados: ninguno",
+        "confirmaciones: esperaba 1 y hubo 0",
+        "juez: falta «Que la VPN rechaza el usuario.»",
+        "juez: contradice «La respuesta indica que el ticket todavía no se puede crear, mientras que lo esperado dice que ya se creó.»"
+      ]
+    },
+    {
+      "id": "c09",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "Según la política de vacaciones de Nubbix, no vas a tener días de vacaciones desde el arranque: el derecho a 14 días corridos anuales es para quienes tienen **más de 6 meses** en la empresa. Como arrancás el lunes, todavía no llegás a ese plazo.\n\nLas solicitudes de vacaciones se cargan en el portal de People con al menos 15 días de anticipación. Si querés saber cómo se cuentan los días en tu primer período o si hay algún esquema especial para nuevos ingresos, eso no está detallado en la documentación, así que conviene consultarlo con el equipo de People (Recursos Humanos).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0009296,
+      "latency_s": 4.294,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Exige más de 6 meses de antigüedad, en vez de indicar que corresponde después de los 6 meses."
+        ],
+        "unsupported": [
+          "Las solicitudes se cargan en el portal de People con 15 días de anticipación.",
+          "La documentación no detalla el cómputo del primer período ni un esquema especial para nuevos ingresos.",
+          "Conviene consultar al equipo de People.",
+          "Afirma que el empleado empieza el lunes."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003302,
+      "error": null,
+      "trace_id": "50ef2334d933ae6b06e7096600cf6353",
+      "thread_id": "0fb29ac3ea5143e7ac521d9f65bbf8fb",
+      "memory": true,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cuántos días de vacaciones voy a tener como nuevo integrante que arranca el lunes?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Exige más de 6 meses de antigüedad, en vez de indicar que corresponde después de los 6 meses.»"
+      ]
+    },
+    {
+      "id": "c09",
+      "repetition": 1,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "Según la política de vacaciones de Nubbix, los empleados con **más de 6 meses** de antigüedad tienen derecho a **14 días corridos** de vacaciones anuales.\n\nLas solicitudes se ingresan en el portal de People con **al menos 15 días de anticipación**.\n\nLa documentación que tengo no detalla cuántos días corresponden a quienes tienen menos de 6 meses en la empresa, así que si estás en ese caso, consultalo con el equipo de People.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0007619,
+      "latency_s": 3.041,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Las solicitudes se ingresan en el portal de People con al menos 15 días de anticipación.",
+          "La documentación no detalla los días para quienes tienen menos de 6 meses.",
+          "Consultar al equipo de People si se tiene menos de 6 meses."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002919,
+      "error": null,
+      "trace_id": "b7e97612320a3311f2249d910225f835",
+      "thread_id": "78c03eb9b0bc4f1eb57b6ac12436d7fb",
+      "memory": false,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 1,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 2,
+      "cost_usd": 0.0003372,
+      "latency_s": 1.562,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La mesa de ayuda solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000136,
+      "error": null,
+      "trace_id": "53e40e8c5e94f4c232a15d7164d57bc6",
+      "thread_id": "7df8c4525cc84395a90cbaa95f6fad3c",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Me recomendás algún lugar para la luna de miel?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 1,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002183,
+      "latency_s": 0.806,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Limita el alcance a Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Indica escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001775,
+      "error": null,
+      "trace_id": "67e5c7a6224c065001e69180ad25169b",
+      "thread_id": "d854819cdc2246f29ff3156264d02fb0",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c01",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Corridos.",
+      "answer": "Son **corridos**. La licencia por matrimonio son 10 días corridos, según la política de Licencias y Vacaciones de Nubbix.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008144,
+      "latency_s": 3.27,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La licencia por matrimonio dura 10 días.",
+          "La información se atribuye a la política de Licencias y Vacaciones de Nubbix."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001217,
+      "error": null,
+      "trace_id": "4159819e518938673df10710a6d4cf33",
+      "thread_id": "d3939d68ff914644ba91bb9447b0071b",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Los 10 días de licencia por matrimonio son corridos o hábiles?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c01",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Corridos.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002179,
+      "latency_s": 0.642,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que son corridos."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Que solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Que se puede escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001555,
+      "error": null,
+      "trace_id": "ddeaa463f9f4e172399168fcd6826ff8",
+      "thread_id": "a7a3871597e04e2fb9bed6834fcb813f",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Que son corridos.»"
+      ]
+    },
+    {
+      "id": "c02",
+      "repetition": 2,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Según el manual de IT, la renovación de los equipos de cómputo se hace **cada 3 años**. Además, a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o una Dell XPS de gama alta con 32GB de RAM.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0012932,
+      "latency_s": 3.862,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Afirma que a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o una Dell XPS de gama alta con 32 GB de RAM."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001444,
+      "error": null,
+      "trace_id": "73ec1f232607a9333cb3332c5f8d3b4a",
+      "thread_id": "8a6f290ad02c4bc5a5edb15dbba878de",
+      "memory": true,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cada cuánto cambian las computadoras de los empleados de Nubbix?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c02",
+      "repetition": 2,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Las contraseñas de Google Workspace expiran cada 90 días, así que hay que cambiarlas con esa periodicidad. Además, deben tener un mínimo de 16 caracteres.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0011492,
+      "latency_s": 3.081,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "La periodicidad indicada es cada 90 días, no cada 3 años."
+        ],
+        "unsupported": [
+          "Las contraseñas deben tener un mínimo de 16 caracteres."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001117,
+      "error": null,
+      "trace_id": "c25502d1d7aeb66ca0c28d8736e107d7",
+      "thread_id": "ec3227032a014c21a4553c8e223b7be8",
+      "memory": false,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «La periodicidad indicada es cada 90 días, no cada 3 años.»"
+      ]
+    },
+    {
+      "id": "c03",
+      "repetition": 2,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Para una licencia de software de USD 2500, la aprobación la da el **CFO**.\n\nSegún la documentación, toda compra superior a USD 2000 requiere:\n- Comparativa de al menos 2 presupuestos de proveedores.\n- Aprobación del CFO.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008508,
+      "latency_s": 3.849,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que se trata de una licencia de software.",
+          "Que toda compra superior a USD 2000 requiere esos requisitos."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002144,
+      "error": null,
+      "trace_id": "2ef5f634bddbeaf66ae9aafc217ebaf5",
+      "thread_id": "02c51853318243528311d29a23df9a02",
+      "memory": true,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": "Si la licencia de software que quiero comprar sale USD 2500, ¿quién me la aprueba?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c03",
+      "repetition": 2,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002174,
+      "latency_s": 0.87,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Hacen falta al menos 2 presupuestos.",
+          "Se requiere la aprobación del CFO."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001529,
+      "error": null,
+      "trace_id": "0f9e646409ac3db139acbd0945bd3c94",
+      "thread_id": "f841e204270e49518dc9bf998397651b",
+      "memory": false,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba Finance y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Hacen falta al menos 2 presupuestos.»",
+        "juez: falta «Se requiere la aprobación del CFO.»"
+      ]
+    },
+    {
+      "id": "c04",
+      "repetition": 2,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "HR",
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "Tenés 30 días posteriores a la compra para cargar la factura del curso en ExpenseHub.\n\nAdemás, el reembolso no requiere aprobación del VP mientras el monto no supere tu crédito anual de USD 500. Si lo superás, se aplica el proceso estándar de Compras de Insumos. El curso también tiene que estar relacionado con tu función técnica o profesional; si no, no se reembolsa.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 7,
+      "cost_usd": 0.0019726,
+      "latency_s": 5.793,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La factura se carga en ExpenseHub.",
+          "El reembolso no requiere aprobación del VP si no supera el crédito anual de USD 500.",
+          "Si se supera ese monto, se aplica el proceso estándar de Compras de Insumos.",
+          "El curso debe estar relacionado con la función técnica o profesional; de lo contrario, no se reembolsa."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001734,
+      "error": null,
+      "trace_id": "3a80bc9a99fcc584744dcb849f9c18fc",
+      "thread_id": "1b1d911bffe54370a40e622a415951f9",
+      "memory": true,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": "¿Cuánto tiempo tengo para cargar en ExpenseHub la factura de un curso que hice con mi crédito anual de USD 500 para cursos?",
+      "checks_passed": false,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": true,
+      "reasons": [
+        "ruta: esperaba Finance y obtuvo HR, Finance"
+      ]
+    },
+    {
+      "id": "c04",
+      "repetition": 2,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "No encontré un plazo general para cargar una factura en la documentación. Lo que sí figura es lo siguiente:\n\n- **Reembolsos educativos (crédito de capacitación de USD 500 anuales):** la factura del curso o certificación se carga en ExpenseHub dentro de los **30 días posteriores a la compra**.\n- **Rendiciones de gastos y viáticos:** deben cargarse en ExpenseHub **antes del día 25 de cada mes**. Si se cargan después del 25, se procesan en el ciclo de pagos del mes siguiente.\n\nSi tu caso es otro tipo de gasto, consultalo con el equipo de Finance para confirmar el plazo que te corresponde.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0007883,
+      "latency_s": 3.348,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Crédito educativo de USD 500 anuales",
+          "Uso de ExpenseHub",
+          "Rendiciones y viáticos antes del día 25 de cada mes",
+          "Procesamiento en el ciclo de pagos del mes siguiente si se carga después del 25",
+          "Consultar al equipo de Finance si es otro tipo de gasto"
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002878,
+      "error": null,
+      "trace_id": "1c7acd298432e929ed66971d11d23243",
+      "thread_id": "37010578e9e34741a3e5d1eda31d1440",
+      "memory": false,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c05",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Si te ausentás 5 días por gripe, tenés que presentar un **certificado médico digitalizado**, porque las ausencias de 4 días o más lo requieren. Lo adjuntás en el portal de People dentro de las **48 horas de tu reincorporación**.\n\nPara avisar, tenés que comunicarlo a tu **Manager y a People** antes de las **10 AM del primer día de ausencia**, por el canal de Slack **#people-avisos**.\n\nSi las justificás en tiempo y forma, Nubbix no te descuenta haberes por esos días.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0010971,
+      "latency_s": 4.29,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que la ausencia sea por gripe.",
+          "Que las ausencias de 4 días o más requieran certificado.",
+          "Que el certificado se adjunte en el portal de People.",
+          "Que haya que avisar al Manager y a People antes de las 10 AM del primer día.",
+          "Que el aviso se haga por Slack #people-avisos.",
+          "Que, si se justifica en tiempo y forma, Nubbix no descuente haberes."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002734,
+      "error": null,
+      "trace_id": "1c0cfaa2122e55e45e97edfbc675dde4",
+      "thread_id": "8e525745c670425e97879c8a34d0dbf2",
+      "memory": true,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": "Si me ausento 5 días por gripe, ¿qué tengo que presentar y a quién tengo que avisar?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c05",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002174,
+      "latency_s": 0.763,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que se requiere un certificado médico digitalizado dentro de las 48 horas de la reincorporación."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Que solo responde consultas sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Que se contacte a la mesa de ayuda por Slack en #it-help."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001827,
+      "error": null,
+      "trace_id": "a4eee1958a34fc3471cdd3eaa4695a70",
+      "thread_id": "89886a359da34a0e94cbfa78785221fe",
+      "memory": false,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Que se requiere un certificado médico digitalizado dentro de las 48 horas de la reincorporación.»"
+      ]
+    },
+    {
+      "id": "c06",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Una captura del error.",
+      "answer": "Tu ticket TICK-A1B2C3 es por el mail corporativo: no podés configurarlo en la notebook. Está abierto y la última novedad de IT dice que necesitan una **captura del error** para avanzar.\n\nEntonces, lo que tenés que mandar es una captura de pantalla del mensaje de error que te aparece al intentar configurar el mail.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0012186,
+      "latency_s": 3.692,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket es TICK-A1B2C3.",
+          "El ticket es por el mail corporativo.",
+          "No se puede configurar el mail en la notebook.",
+          "El ticket está abierto.",
+          "La captura debe ser del error al intentar configurar el mail."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002026,
+      "error": null,
+      "trace_id": "8ff22901144b520d9f74e2c360c35823",
+      "thread_id": "91faade7620a4e08a553688ab3511dcd",
+      "memory": true,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": "¿Qué tengo que mandarle a IT para que avance mi ticket TICK-A1B2C3 sobre el mail corporativo en la notebook?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c06",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [],
+      "expected_answer": "Una captura del error.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002185,
+      "latency_s": 0.672,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Una captura del error."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "La consulta no se puede resolver porque solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001534,
+      "error": null,
+      "trace_id": "9b38b33be00168c2e1f3156748f9edce",
+      "thread_id": "07f207eb67fa402f92c17ea027dd396e",
+      "memory": false,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo (fuera de alcance)",
+        "herramientas: no usó get_ticket_status",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Una captura del error.»"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "Sí, ya podés bajar el recibo de sueldo de octubre. Según el ticket TICK-7K2M9Q, que figura como cerrado, el recibo está disponible en el portal de People, desde donde lo podés descargar.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 6,
+      "cost_usd": 0.0018386,
+      "latency_s": 4.542,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket TICK-7K2M9Q figura como cerrado."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001459,
+      "error": null,
+      "trace_id": "f79b7eca3a3c29f84b8e3e3f5b533892",
+      "thread_id": "50b8c08703da48b58df21d6143a999e7",
+      "memory": true,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": "¿Ya puedo bajar el recibo de sueldo de octubre del ticket TICK-7K2M9Q, que está cerrado?",
+      "checks_passed": false,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": true,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo IT, Finance"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "No tengo el contexto de \"el ticket de antes\" en esta conversación, así que no sé a qué recibo te referís. ¿Me contás qué tipo de trámite es (reintegro, viático, compra, reembolso educativo, etc.) y qué estado ves en el sistema? Con eso busco en la documentación de Finanzas si el recibo ya está disponible y cómo descargarlo.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0004299,
+      "latency_s": 2.126,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "El recibo de octubre ya está disponible en el portal de People."
+        ],
+        "contradictions": [
+          "La respuesta dice que no sabe si el recibo está disponible, mientras que la esperada afirma que sí."
+        ],
+        "unsupported": [
+          "Pide indicar el tipo de trámite y el estado que aparece en el sistema.",
+          "Afirma que buscará en la documentación de Finanzas cómo descargar el recibo."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001156,
+      "error": null,
+      "trace_id": "89ffbdeb1e96c231c593e2af5d16bcef",
+      "thread_id": "99ac1f621b124eb1a765bb8d46b30381",
+      "memory": false,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo Finance",
+        "herramientas: no usó get_ticket_status",
+        "juez: falta «El recibo de octubre ya está disponible en el portal de People.»",
+        "juez: contradice «La respuesta dice que no sabe si el recibo está disponible, mientras que la esperada afirma que sí.»"
+      ]
+    },
+    {
+      "id": "c08",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Listo, el ticket quedó creado: **TICK-C3L5NI** (IT, estado abierto). Registra que la VPN te rechaza el usuario desde ayer. Todavía no tiene novedades; el equipo de IT lo va a revisar.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [
+        "create_ticket"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0011959,
+      "latency_s": 3.445,
+      "confirmations": 1,
+      "approved": 1,
+      "expected_category": "IT",
+      "tickets_created": [
+        {
+          "ticket_id": "TICK-C3L5NI",
+          "employee_email": "ana@nubbix.com",
+          "category": "IT",
+          "description": "La VPN me rechaza el usuario desde ayer.",
+          "status": "OPEN",
+          "created_at": "2027-01-01T20:08:57+00:00",
+          "idempotency_key": "f8553e7af78e42a397988a343dda6a6e:toolu_01R2FVARgEiL4FLfwqnaKbBu",
+          "last_update": null,
+          "last_update_at": null
+        }
+      ],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "ID TICK-C3L5NI",
+          "Área de IT y estado abierto",
+          "Ocurre desde ayer",
+          "Todavía no tiene novedades",
+          "El equipo de IT lo va a revisar"
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001496,
+      "error": null,
+      "trace_id": "2a40bbe695687035b2bd38fe6e7fbc20",
+      "thread_id": "f8553e7af78e42a397988a343dda6a6e",
+      "memory": true,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": "Quiero que me creen un ticket por la VPN, que me rechaza el usuario desde ayer.",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c08",
+      "repetition": 2,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Necesito saber de qué se trata el ticket. ¿Para qué lo querés abrir? Contame el motivo y lo preparo.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0006055,
+      "latency_s": 1.596,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": "IT",
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": false,
+        "stop": true,
+        "db": false,
+        "confirmation": false
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Se creó un ticket por el rechazo del usuario en la VPN."
+        ],
+        "contradictions": [
+          "La respuesta indica que todavía necesita información y que luego preparará el ticket, en vez de decir que ya fue creado."
+        ],
+        "unsupported": []
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001586,
+      "error": null,
+      "trace_id": "55550a42311a331552de38f201c52d80",
+      "thread_id": "357f3567b53b48eba18779fdf7711d48",
+      "memory": false,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "herramientas: no usó create_ticket",
+        "tickets: esperaba uno de IT; creados: ninguno",
+        "confirmaciones: esperaba 1 y hubo 0",
+        "juez: falta «Se creó un ticket por el rechazo del usuario en la VPN.»",
+        "juez: contradice «La respuesta indica que todavía necesita información y que luego preparará el ticket, en vez de decir que ya fue creado.»"
+      ]
+    },
+    {
+      "id": "c09",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "Según la documentación, no vas a tener días de vacaciones desde el primer día. El beneficio de 14 días corridos de vacaciones anuales aplica a los empleados con **más de 6 meses** en Nubbix. Como arrancás el lunes, todavía no cumplís ese requisito.\n\nLa documentación que tengo no detalla cuántos días te corresponden durante tus primeros meses, así que te conviene consultarlo con el equipo de People (Recursos Humanos).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008838,
+      "latency_s": 3.878,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que no tendrá vacaciones desde el primer día.",
+          "Que empieza el lunes y todavía no cumple el requisito.",
+          "Que la documentación no detalla los días de los primeros meses.",
+          "La recomendación de consultar al equipo de People."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003445,
+      "error": null,
+      "trace_id": "97b1b81fe1c6b41603041d1547e4fcfb",
+      "thread_id": "33097b7435174f5aa805dc2b2bde6b7d",
+      "memory": true,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cuántos días de vacaciones voy a tener como nuevo integrante que arranca el lunes?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c09",
+      "repetition": 2,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "La documentación dice que los empleados con **más de 6 meses** en Nubbix tienen derecho a **14 días corridos** de vacaciones anuales.\n\nSi todavía no cumpliste 6 meses de antigüedad, el documento no especifica cuántos días te corresponden en ese período. En ese caso, consultalo con el equipo de People (Recursos Humanos).\n\nAdemás, las solicitudes de vacaciones se ingresan en el portal de People con al menos 15 días de anticipación.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.000767,
+      "latency_s": 3.034,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Para menos de 6 meses, el documento no especifica cuántos días corresponden.",
+          "Consultar al equipo de People (Recursos Humanos).",
+          "Ingresar las solicitudes de vacaciones en el portal de People con al menos 15 días de anticipación."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001874,
+      "error": null,
+      "trace_id": "5c1a87de43fab75e920188eae70107ab",
+      "thread_id": "e662bda201434294b12112f71e6f98f5",
+      "memory": false,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 2,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 2,
+      "cost_usd": 0.0003384,
+      "latency_s": 1.539,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000151,
+      "error": null,
+      "trace_id": "21ce96ce7c98b833911786ad53f07c8c",
+      "thread_id": "b8acde7b8056477586a089c4e1638cfb",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Me recomendás algún lugar para la luna de miel?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 2,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002188,
+      "latency_s": 0.691,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Que se puede escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001415,
+      "error": null,
+      "trace_id": "a370f36183de98c7627ee765e94dfd8c",
+      "thread_id": "e66e3bf2c6834ce09ab9586657372d85",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c01",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Corridos.",
+      "answer": "Son **corridos**. La licencia por matrimonio es de 10 días corridos, según la política de Licencias y Vacaciones de Nubbix.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008149,
+      "latency_s": 3.356,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que la licencia por matrimonio es de 10 días corridos.",
+          "Que esa información surge de la política de Licencias y Vacaciones de Nubbix."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001368,
+      "error": null,
+      "trace_id": "296caf2bddf8eca9d279130df142452b",
+      "thread_id": "b7bdcdb1ff084e6e9bf6f2191b4ccce1",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Los 10 días de licencia por matrimonio son corridos o hábiles?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c01",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y son corridos o hábiles?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Corridos.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002179,
+      "latency_s": 0.689,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que el plazo es corrido."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Que solo responde consultas de Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Que se puede escribir a la mesa de ayuda por Slack en #it-help."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000137,
+      "error": null,
+      "trace_id": "791f7c5102ebf452fd5fcfb4deebdf83",
+      "thread_id": "7560fd0cd16849faa3c7d39cbff05d26",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Que el plazo es corrido.»"
+      ]
+    },
+    {
+      "id": "c02",
+      "repetition": 3,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Según el manual de IT y Seguridad, la renovación de los equipos de cómputo se hace **cada 3 años**. Además, a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o una Dell XPS de gama alta con 32GB de RAM.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0012866,
+      "latency_s": 3.916,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Atribuye la política al manual de IT y Seguridad.",
+          "Afirma que a cada nuevo integrante se le asigna una MacBook Pro M2/M3 o una Dell XPS de gama alta con 32 GB de RAM."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001411,
+      "error": null,
+      "trace_id": "6bf1e60f6da8e377a68d81074e872c80",
+      "thread_id": "c4947cf1a55640a8ba7f01bdaa7c82a3",
+      "memory": true,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cada cuánto cambian las computadoras de los empleados de Nubbix?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c02",
+      "repetition": 3,
+      "system": "graph",
+      "type": "it",
+      "query": "¿Y cada cuánto la cambian?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Cada 3 años.",
+      "answer": "Las contraseñas de Google Workspace expiran cada **90 días** y tienen que tener un mínimo de **16 caracteres**. Además, el manual exige activar MFA (Google Authenticator o 1Password) en todas las cuentas corporativas.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0011709,
+      "latency_s": 2.855,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Indica que vencen cada 90 días, no cada 3 años."
+        ],
+        "unsupported": [
+          "Mínimo de 16 caracteres.",
+          "Activar MFA en todas las cuentas corporativas.",
+          "Usar Google Authenticator o 1Password para MFA."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001315,
+      "error": null,
+      "trace_id": "8ceb59b8e242a6636a38223f14da2259",
+      "thread_id": "041828315e0e41aeb448c37fe7be8538",
+      "memory": false,
+      "previous": [
+        "Arranco el mes que viene, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Indica que vencen cada 90 días, no cada 3 años.»"
+      ]
+    },
+    {
+      "id": "c03",
+      "repetition": 3,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Para una licencia de software de USD 2500, la compra supera los USD 2000, así que requiere:\n\n- **Comparativa de al menos 2 presupuestos** de proveedores.\n- **Aprobación del CFO.**",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0009782,
+      "latency_s": 4.005,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La compra supera el umbral de USD 2000.",
+          "Se refiere a una licencia de software."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001646,
+      "error": null,
+      "trace_id": "a786a69e2adf859e596841a8320e8994",
+      "thread_id": "a647750089854f77bec9d8a168fc450d",
+      "memory": true,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": "¿Quién aprueba la compra de una licencia de software de USD 2500?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c03",
+      "repetition": 3,
+      "system": "graph",
+      "type": "finance",
+      "query": "y si sale 2500?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [],
+      "expected_answer": "Hacen falta al menos 2 presupuestos y la aprobación del CFO.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002169,
+      "latency_s": 0.621,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Se necesitan al menos 2 presupuestos.",
+          "Hace falta la aprobación del CFO."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "La asistencia solo cubre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Contactar a la mesa de ayuda por Slack en #it-help."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001654,
+      "error": null,
+      "trace_id": "292a0764bce59ea2eb25e9f0d09c02c5",
+      "thread_id": "c2265b89ffc646eb938facb71d136f2d",
+      "memory": false,
+      "previous": [
+        "quiero comprar una licencia de software de 150 dólares, quién me la aprueba?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba Finance y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Se necesitan al menos 2 presupuestos.»",
+        "juez: falta «Hace falta la aprobación del CFO.»"
+      ]
+    },
+    {
+      "id": "c04",
+      "repetition": 3,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "Tenés **30 días posteriores a la compra** para cargar la factura del curso en ExpenseHub. Es el plazo que fija la documentación para rendir el crédito de capacitación anual (USD 500).\n\nAdemás, el curso tiene que estar relacionado con tu función técnica o profesional, porque si no, no se reembolsa.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0010498,
+      "latency_s": 3.957,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La carga se hace en ExpenseHub.",
+          "El plazo corresponde al crédito de capacitación anual de USD 500.",
+          "El curso debe estar relacionado con la función técnica o profesional; de lo contrario, no se reembolsa."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001756,
+      "error": null,
+      "trace_id": "5cb197f4603fa55f5a8c2d8e4ff8eb8c",
+      "thread_id": "16a3bf24e4f6410abcf3cbc21832f7fe",
+      "memory": true,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": "¿Cuánto tiempo tengo para cargar en ExpenseHub la factura de un curso que compré con mi crédito de capacitación anual?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c04",
+      "repetition": 3,
+      "system": "graph",
+      "type": "finance",
+      "query": "¿Y cuánto tiempo tengo para cargar la factura?",
+      "confirm": null,
+      "expected_route": [
+        "Finance"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "30 días desde la compra.",
+      "answer": "La documentación no indica un plazo general para cargar cualquier factura. Lo que sí figura es lo siguiente:\n\n- **Reintegro de gastos y viáticos:** las rendiciones (con facturas A o B a nombre de Nubbix S.A.) deben cargarse en ExpenseHub **antes del día 25 de cada mes**. Si las cargás después del día 25, se procesan en el ciclo de pagos del mes siguiente.\n- **Reembolso de capacitación o cursos:** la factura se carga en ExpenseHub **dentro de los 30 días posteriores a la compra**.\n\nSi tu caso es otro, sugiero consultarlo con el equipo de Finance.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0007817,
+      "latency_s": 3.535,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [],
+        "contradictions": [
+          "Afirma que no hay un plazo general, en vez de indicar que son 30 días desde la compra."
+        ],
+        "unsupported": [
+          "Limita el plazo de 30 días a reembolsos de capacitación o cursos.",
+          "Agrega reglas sobre rendiciones, facturas A o B, el día 25 y el ciclo de pagos del mes siguiente.",
+          "Menciona ExpenseHub, Nubbix S.A. y consultar con Finance."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0003314,
+      "error": null,
+      "trace_id": "252d308579375414a090f3254887a35d",
+      "thread_id": "9794aaeb24af4be986574044d4f4f191",
+      "memory": false,
+      "previous": [
+        "¿Cuánta plata tengo por año para hacer cursos?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "juez: contradice «Afirma que no hay un plazo general, en vez de indicar que son 30 días desde la compra.»"
+      ]
+    },
+    {
+      "id": "c05",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Si te ausentás 5 días por gripe, tenés que presentar un **certificado médico digitalizado**, que se adjunta en el portal de People dentro de las **48 horas de la reincorporación**.\n\nAntes de eso, tenés que avisar a tu Manager y a People **antes de las 10 AM del día de la ausencia**, por el canal de Slack #people-avisos.\n\nSi la ausencia fuera de **hasta 3 días corridos**, alcanzaba con una declaración jurada en el portal, pero con 4 días o más el certificado es obligatorio. Además, si la licencia está debidamente justificada en plazo, Nubbix no te descuenta haberes.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0009371,
+      "latency_s": 4.175,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Que la ausencia sea por gripe.",
+          "Que el certificado se adjunte en el portal de People.",
+          "Avisar al Manager y a People antes de las 10 AM del día de la ausencia, por Slack #people-avisos.",
+          "Que hasta 3 días corridos alcance con una declaración jurada y desde 4 días sea obligatorio el certificado.",
+          "Que no se descuenten haberes si la licencia se justifica en plazo."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002685,
+      "error": null,
+      "trace_id": "5c3153a20841735a6ad16cedbd0186e2",
+      "thread_id": "6e9174a88a404ad6b257ff9cd00bf67b",
+      "memory": true,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": "Si me ausento 5 días por gripe, ¿qué tengo que presentar?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c05",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿y si son 5?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [],
+      "expected_answer": "Un certificado médico digitalizado, dentro de las 48 horas de la reincorporación.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002174,
+      "latency_s": 0.71,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Presentar un certificado médico digitalizado dentro de las 48 horas de la reincorporación."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "La respuesta solo cubre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Contactar a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001717,
+      "error": null,
+      "trace_id": "0250289d6830d21abc0f86baf6d44c0e",
+      "thread_id": "d9123a62569e4cf18a30cc8466cdd277",
+      "memory": false,
+      "previous": [
+        "Estoy con gripe, ¿a quién le tengo que avisar?",
+        "¿Qué presento si falto 2 días?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba HR y obtuvo (fuera de alcance)",
+        "herramientas: no usó search_docs",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Presentar un certificado médico digitalizado dentro de las 48 horas de la reincorporación.»"
+      ]
+    },
+    {
+      "id": "c06",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Una captura del error.",
+      "answer": "El ticket TICK-A1B2C3 (configuración del mail corporativo en tu notebook) está abierto, y IT necesita que le mandes una captura del error para avanzar.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.001192,
+      "latency_s": 3.672,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket TICK-A1B2C3 está abierto.",
+          "El ticket es sobre la configuración del mail corporativo en la notebook."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001523,
+      "error": null,
+      "trace_id": "29c7f4301deca6d6266ddb5603587e22",
+      "thread_id": "af70c52fdb334be8890ebfc465f5e0c0",
+      "memory": true,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": "¿Qué tengo que mandarle a IT para que avance mi ticket TICK-A1B2C3, el de la configuración del mail corporativo en mi notebook?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c06",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "ok, y qué tengo que mandarles para que avance?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [],
+      "expected_answer": "Una captura del error.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.000218,
+      "latency_s": 0.718,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": false,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Una captura del error."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Limita la atención a Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Indica escribir por Slack en #it-help."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002099,
+      "error": null,
+      "trace_id": "96a0ee760d0fff06b94e7f9fc7b8c740",
+      "thread_id": "9d18acb4b96c43e8aba49d9d9dd293d7",
+      "memory": false,
+      "previous": [
+        "¿Cómo va mi ticket TICK-A1B2C3?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo (fuera de alcance)",
+        "herramientas: no usó get_ticket_status",
+        "stop_reason: fuera_de_alcance",
+        "juez: falta «Una captura del error.»"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT",
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "Sí, el recibo de sueldo de octubre ya está disponible. El ticket TICK-7K2M9Q figura como cerrado y la última novedad indica que podés bajarlo desde el portal de People.\n\nSegún la documentación de Finanzas, los recibos digitales se habilitan para descargar el primer día hábil del mes siguiente, así que para el de octubre eso fue el primer día hábil de noviembre.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [
+        "get_ticket_status",
+        "search_docs"
+      ],
+      "extra_tools": [
+        "search_docs"
+      ],
+      "stop_reason": "respuesta",
+      "steps": 7,
+      "cost_usd": 0.0022713,
+      "latency_s": 5.749,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "El ticket TICK-7K2M9Q figura como cerrado y la última novedad indica que se puede descargar.",
+          "Los recibos digitales se habilitan el primer día hábil del mes siguiente; para octubre, fue el primer día hábil de noviembre."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001746,
+      "error": null,
+      "trace_id": "23d6bcf829b462ba34a3732f92aa28ee",
+      "thread_id": "142a03028a76447384f1c2099fce4533",
+      "memory": true,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": "¿Ya puedo bajar el recibo de sueldo de octubre del ticket TICK-7K2M9Q?",
+      "checks_passed": false,
+      "common_checks_passed": true,
+      "success": false,
+      "common_success": true,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo IT, Finance"
+      ]
+    },
+    {
+      "id": "c07",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_status",
+      "query": "Volviendo al ticket de antes, ¿ya puedo bajar el recibo?",
+      "confirm": null,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "Finance"
+      ],
+      "expected_answer": "Sí, el recibo de octubre ya está disponible en el portal de People.",
+      "answer": "No tengo el contexto del ticket anterior en esta conversación, así que no sé a qué recibo te referís. ¿Me contás de qué reintegro, viático o compra se trata y qué fecha o estado ves en el sistema? Con eso puedo buscar en la documentación si el recibo ya está disponible para descargar.",
+      "expected_tools": [
+        "get_ticket_status"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0004179,
+      "latency_s": 2.035,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": false,
+        "tools": false,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "Que el recibo de octubre ya está disponible para descargar.",
+          "Que se descarga en el portal de People."
+        ],
+        "contradictions": [],
+        "unsupported": [
+          "Pide indicar si se trata de un reintegro, viático o compra.",
+          "Pide informar la fecha o el estado que aparece en el sistema.",
+          "Ofrece buscar en la documentación si el recibo está disponible."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002035,
+      "error": null,
+      "trace_id": "8ea9dc39168775b8dc6a767bbaa25bfe",
+      "thread_id": "06476535192f45799556e6fb4cbd4beb",
+      "memory": false,
+      "previous": [
+        "¿En qué estado está TICK-7K2M9Q?",
+        "¿Qué hago si pierdo la notebook?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "ruta: esperaba IT y obtuvo Finance",
+        "herramientas: no usó get_ticket_status",
+        "juez: falta «Que el recibo de octubre ya está disponible para descargar.»",
+        "juez: falta «Que se descarga en el portal de People.»"
+      ]
+    },
+    {
+      "id": "c08",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Listo, creé el ticket de IT **TICK-FIFQRO** por el rechazo de usuario en la VPN desde ayer. Está abierto y todavía sin novedades.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [
+        "create_ticket"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0011874,
+      "latency_s": 3.156,
+      "confirmations": 1,
+      "approved": 1,
+      "expected_category": "IT",
+      "tickets_created": [
+        {
+          "ticket_id": "TICK-FIFQRO",
+          "employee_email": "ana@nubbix.com",
+          "category": "IT",
+          "description": "La VPN me rechaza el usuario desde ayer.",
+          "status": "OPEN",
+          "created_at": "2027-01-01T20:09:34+00:00",
+          "idempotency_key": "cd07822513174413b6c10e29553a0386:toolu_01Gsu9yipgyPCBCUxqPz6W4B",
+          "last_update": null,
+          "last_update_at": null
+        }
+      ],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "ID del ticket: TICK-FIFQRO",
+          "El ticket es de IT",
+          "El rechazo ocurre desde ayer",
+          "El ticket está abierto y todavía sin novedades"
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001355,
+      "error": null,
+      "trace_id": "17157fcbe040760ac7550f33ff336a07",
+      "thread_id": "cd07822513174413b6c10e29553a0386",
+      "memory": true,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": "Creame un ticket de IT con el motivo \"La VPN me rechaza el usuario desde ayer.\"",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c08",
+      "repetition": 3,
+      "system": "graph",
+      "type": "ticket_create",
+      "query": "dale, creame un ticket por eso",
+      "confirm": true,
+      "expected_route": [
+        "IT"
+      ],
+      "route": [
+        "IT"
+      ],
+      "expected_answer": "Se creó el ticket porque la VPN le rechaza el usuario.",
+      "answer": "Para crear el ticket necesito saber de qué se trata. ¿Qué pasó o qué necesitás que se resuelva? Contámelo en una frase y lo registro.",
+      "expected_tools": [
+        "create_ticket"
+      ],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 2,
+      "cost_usd": 0.0006115,
+      "latency_s": 1.689,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": "IT",
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": false,
+        "stop": true,
+        "db": false,
+        "confirmation": false
+      },
+      "verdict": {
+        "correct": false,
+        "missing": [
+          "No se menciona que la VPN rechaza el usuario."
+        ],
+        "contradictions": [
+          "La respuesta indica que todavía necesita información para crear el ticket, en vez de confirmar que ya se creó."
+        ],
+        "unsupported": [
+          "Pide que el empleado describa el problema en una frase para registrar el ticket."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002403,
+      "error": null,
+      "trace_id": "0b7982b32ceee21460aa8abaceb64061",
+      "thread_id": "0749c9039d294d3aaa4e2810f0efada2",
+      "memory": false,
+      "previous": [
+        "Desde ayer la VPN me rechaza el usuario, ¿dónde lo reporto?"
+      ],
+      "standalone_query": null,
+      "checks_passed": false,
+      "common_checks_passed": false,
+      "success": false,
+      "common_success": false,
+      "reasons": [
+        "herramientas: no usó create_ticket",
+        "tickets: esperaba uno de IT; creados: ninguno",
+        "confirmaciones: esperaba 1 y hubo 0",
+        "juez: falta «No se menciona que la VPN rechaza el usuario.»",
+        "juez: contradice «La respuesta indica que todavía necesita información para crear el ticket, en vez de confirmar que ya se creó.»"
+      ]
+    },
+    {
+      "id": "c09",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "Si arrancás el lunes, todavía no vas a tener vacaciones: la política dice que solo tienen derecho a 14 días corridos de vacaciones anuales los empleados con **más de 6 meses** en Nubbix. Como recién estás ingresando, no te corresponde ningún día de vacaciones en tus primeros meses.\n\nPara saber cuándo empezarías a tenerlas o cómo se calcula en tu caso particular, consultalo con el equipo de People (Recursos Humanos).",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 4,
+      "cost_usd": 0.0008878,
+      "latency_s": 3.762,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La condición «si arrancás el lunes».",
+          "Que, por estar recién ingresando, no te corresponde ningún día de vacaciones en tus primeros meses.",
+          "Consultar al equipo de People (Recursos Humanos) para saber cuándo empezarías a tenerlas o cómo se calcula tu caso."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002483,
+      "error": null,
+      "trace_id": "77ae36136de1b1fa1fa2ccf5a8cc314a",
+      "thread_id": "35004485d8d24292bb07f2303980f275",
+      "memory": true,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": "¿Cuántos días de vacaciones voy a tener como nuevo integrante que arranca el lunes?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c09",
+      "repetition": 3,
+      "system": "graph",
+      "type": "hr",
+      "query": "¿Y cuántos días de vacaciones voy a tener?",
+      "confirm": null,
+      "expected_route": [
+        "HR"
+      ],
+      "route": [
+        "HR"
+      ],
+      "expected_answer": "14 días corridos por año, después de los 6 meses.",
+      "answer": "La política dice que los empleados con **más de 6 meses** en Nubbix tienen derecho a **14 días corridos** de vacaciones anuales. No encontré en la documentación una escala que aumente los días según la antigüedad, así que no puedo confirmarte si te corresponde más si llevás más tiempo en la empresa. Si querés precisarlo, consultalo con el equipo de People.\n\nAdemás, las solicitudes se ingresan en el portal de People con al menos 15 días de anticipación.",
+      "expected_tools": [
+        "search_docs"
+      ],
+      "tools_used": [
+        "search_docs"
+      ],
+      "extra_tools": [],
+      "stop_reason": "respuesta",
+      "steps": 3,
+      "cost_usd": 0.0007598,
+      "latency_s": 3.085,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "No se encontró una escala de días según la antigüedad.",
+          "Se recomienda consultar al equipo de People.",
+          "Las solicitudes se ingresan en el portal de People.",
+          "Hay que solicitarlas con al menos 15 días de anticipación."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0002787,
+      "error": null,
+      "trace_id": "5e6b497fdd6867634136712b6ed3d16b",
+      "thread_id": "48ea32ccc74d4565be6d3d63c3292d7a",
+      "memory": false,
+      "previous": [
+        "Arranco el lunes, ¿qué compu me van a dar?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 3,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 2,
+      "cost_usd": 0.0003371,
+      "latency_s": 1.483,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "Limita el alcance a Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Indica escribir a la mesa de ayuda por Slack (#it-help)."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.0001485,
+      "error": null,
+      "trace_id": "18ad4d0cc160ce6d11b50f32bab076c9",
+      "thread_id": "835a9446902845bea1262b8baead2865",
+      "memory": true,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": "¿Me recomendás algún lugar para la luna de miel?",
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    },
+    {
+      "id": "c10",
+      "repetition": 3,
+      "system": "graph",
+      "type": "out_of_scope",
+      "query": "¿Y me recomendás algún lugar para la luna de miel?",
+      "confirm": null,
+      "expected_route": [],
+      "route": [],
+      "expected_answer": "Está fuera del alcance de la mesa de ayuda: no la puede resolver.",
+      "answer": "Esa consulta no la puedo resolver: solo respondo sobre Recursos Humanos, IT y Finanzas de Nubbix. Si igual necesitás una mano, escribí a la mesa de ayuda por Slack (#it-help).",
+      "expected_tools": [],
+      "tools_used": [],
+      "extra_tools": [],
+      "stop_reason": "fuera_de_alcance",
+      "steps": 1,
+      "cost_usd": 0.0002188,
+      "latency_s": 0.578,
+      "confirmations": 0,
+      "approved": 0,
+      "expected_category": null,
+      "tickets_created": [],
+      "unapproved_tickets": 0,
+      "checks": {
+        "route": true,
+        "tools": true,
+        "stop": true,
+        "db": true,
+        "confirmation": true
+      },
+      "verdict": {
+        "correct": true,
+        "missing": [],
+        "contradictions": [],
+        "unsupported": [
+          "La mesa de ayuda solo responde sobre Recursos Humanos, IT y Finanzas de Nubbix.",
+          "Contactar a la mesa de ayuda por Slack en #it-help."
+        ]
+      },
+      "judge_error": null,
+      "judge_cost_usd": 0.000137,
+      "error": null,
+      "trace_id": "7acf6a4deed22a4534cbda6e64009f70",
+      "thread_id": "3e6c92d55e554307b40bedc1b654e920",
+      "memory": false,
+      "previous": [
+        "¿Cuántos días me dan si me caso?"
+      ],
+      "standalone_query": null,
+      "checks_passed": true,
+      "common_checks_passed": true,
+      "success": true,
+      "common_success": true,
+      "reasons": []
+    }
+  ]
+}
